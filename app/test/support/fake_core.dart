@@ -44,6 +44,7 @@ class FakeCoreApi implements CoreApi {
   final played = <String>[];
 
   final _states = StreamController<PlayerView>.broadcast();
+  final _positions = StreamController<PlaybackClock>.broadcast();
   final _notices = StreamController<String>.broadcast();
 
   void emit(PlayerView next) {
@@ -54,11 +55,23 @@ class FakeCoreApi implements CoreApi {
   Future<void> closeControllers() async {
     await _connections.close();
     await _states.close();
+    await _positions.close();
     await _notices.close();
   }
 
   @override
   Stream<PlayerView> get states => _states.stream;
+
+  @override
+  Stream<PlaybackClock> get positions => _positions.stream;
+
+  void emitPosition(int positionMs, int durationMs) {
+    if (!_positions.isClosed) {
+      _positions.add(
+        PlaybackClock(positionMs: positionMs, durationMs: durationMs),
+      );
+    }
+  }
 
   @override
   Stream<String> get notices => _notices.stream;

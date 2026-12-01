@@ -7,8 +7,9 @@ import (
 )
 
 type queuedFrame struct {
-	data []byte
-	done chan error
+	data     []byte
+	done     chan error
+	coalesce bool
 }
 
 // frameQueue is the single outbound writer queue. Capacity counts frames
@@ -47,6 +48,27 @@ func (q *frameQueue) push(data []byte, done chan error) bool {
 		return false
 	}
 	q.items = append(q.items, queuedFrame{data: data, done: done})
+	q.cond.Signal()
+	return true
+}
+
+// pushCoalesced keeps a progress frame from filling the reliable queue.
+// A newer progress frame replaces one still waiting, and a full queue drops
+// the progress frame instead of closing the connection.
+func (q *frameQueue) pushCoalesced(data []byte) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.closed {
+		return false
+	}
+	if n := len(q.items); n > 0 && q.items[n-1].coalesce {
+		q.items[n-1].data = data
+		return true
+	}
+	if len(q.items)+q.inflight >= q.limit {
+		return true
+	}
+	q.items = append(q.items, queuedFrame{data: data, coalesce: true})
 	q.cond.Signal()
 	return true
 }

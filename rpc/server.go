@@ -34,6 +34,8 @@ type Server struct {
 	control    *clientConn
 	all        map[*clientConn]struct{}
 	lastNotice string
+	hasSnap    bool
+	lastSnap   session.Snapshot
 
 	gateMu sync.RWMutex
 	gate   chan struct{}
@@ -217,12 +219,10 @@ func (s *Server) release(c *clientConn) {
 }
 
 func (s *Server) publish(snap session.Snapshot) bool {
-	view, err := playerJSON(snap)
-	if err != nil {
-		log.Printf("rpc: snapshot: %s", redact(err.Error()))
-		return false
-	}
 	s.mu.Lock()
+	kind := publishKind(s.lastSnap, s.hasSnap, snap)
+	s.lastSnap = snap
+	s.hasSnap = true
 	c := s.control
 	sendNotice := snap.Notice != "" && snap.Notice != s.lastNotice
 	if sendNotice {
@@ -235,6 +235,17 @@ func (s *Server) publish(snap session.Snapshot) bool {
 		return true
 	}
 	if sendNotice && !c.notify(EventNotice, map[string]any{"text": text, "level": level}) {
+		return false
+	}
+	if kind == "position" {
+		return c.notifyCoalesced(EventPlayerPosition, map[string]any{
+			"position_ms": snap.Player.Position.Milliseconds(),
+			"duration_ms": snap.Player.Duration.Milliseconds(),
+		})
+	}
+	view, err := playerJSON(snap)
+	if err != nil {
+		log.Printf("rpc: snapshot: %s", redact(err.Error()))
 		return false
 	}
 	return c.notify(EventPlayerState, view)

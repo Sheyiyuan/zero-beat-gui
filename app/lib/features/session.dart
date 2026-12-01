@@ -5,10 +5,23 @@ import 'package:zero_beat_rpc/zero_beat_rpc.dart';
 import '../app/providers.dart';
 import '../shared/playback.dart';
 
+/// Songs kept in memory for the open playlist. Further pages replace the
+/// far side of this window instead of growing without a bound.
+const libraryWindowSongs = 400;
+
+String libraryWindowLabel(LibraryState library) {
+  if (library.songs.isEmpty) return '0 / ${library.total} 首';
+  final start = library.windowStart + 1;
+  final end = library.windowStart + library.songs.length;
+  if (start == 1 && end == library.total) return '${library.total} 首';
+  return '$start–$end / ${library.total} 首';
+}
+
 class LibraryState {
   const LibraryState({
     this.playlists = const <Playlist>[],
     this.songs = const <Song>[],
+    this.windowStart = 0,
     this.selectedPlaylistId,
     this.selectedSongId,
     this.warning = '',
@@ -23,6 +36,9 @@ class LibraryState {
 
   final List<Playlist> playlists;
   final List<Song> songs;
+
+  /// Index of [songs].first in the full playlist.
+  final int windowStart;
   final String? selectedPlaylistId;
   final String? selectedSongId;
   final String warning;
@@ -33,7 +49,9 @@ class LibraryState {
   final int total;
   final bool loadingMore;
   final String moreError;
-  bool get hasMore => songs.length < total;
+  bool get hasMore => windowStart + songs.length < total;
+
+  bool get hasEarlier => windowStart > 0;
 
   bool get isEmpty => loaded && error.isEmpty && songs.isEmpty;
 
@@ -47,6 +65,8 @@ class LibraryState {
   LibraryState copy({
     List<Playlist>? playlists,
     List<Song>? songs,
+    int? windowStart,
+    bool keepWindow = true,
     String? selectedPlaylistId,
     bool keepPlaylist = true,
     String? selectedSongId,
@@ -63,6 +83,9 @@ class LibraryState {
     return LibraryState(
       playlists: playlists ?? this.playlists,
       songs: songs ?? this.songs,
+      windowStart: keepWindow
+          ? (windowStart ?? this.windowStart)
+          : (windowStart ?? 0),
       selectedPlaylistId: keepPlaylist
           ? (selectedPlaylistId ?? this.selectedPlaylistId)
           : selectedPlaylistId,
@@ -138,6 +161,8 @@ class LibraryController extends Notifier<LibraryState> {
       selectedPlaylistId: id,
       keepSong: false,
       songs: [],
+      windowStart: 0,
+      keepWindow: false,
       total: 0,
       loading: true,
       refreshing: false,
@@ -174,6 +199,8 @@ class LibraryController extends Notifier<LibraryState> {
         keepSong: same,
         selectedSongId: null,
         songs: same ? state.songs : const <Song>[],
+        windowStart: same ? state.windowStart : 0,
+        keepWindow: false,
         total: same ? state.total : 0,
         warning: lists.warning,
         loading: true,
@@ -201,6 +228,8 @@ class LibraryController extends Notifier<LibraryState> {
           loaded: true,
           error: message,
           songs: [],
+          windowStart: 0,
+          keepWindow: false,
         );
       }
     }
@@ -221,21 +250,72 @@ class LibraryController extends Notifier<LibraryState> {
     );
   }
 
+  Future<void> loadEarlier() async {
+    if (state.loadingMore ||
+        !state.hasEarlier ||
+        state.selectedPlaylistId == null) {
+      return;
+    }
+    final generation = _generation;
+    final limit = state.windowStart < 200 ? state.windowStart : 200;
+    final offset = state.windowStart - limit;
+    state = state.copy(loadingMore: true, moreError: '');
+    try {
+      final page = await ref
+          .read(coreApiProvider)
+          .songs(
+            playlistId: state.selectedPlaylistId!,
+            offset: offset,
+            limit: limit,
+          );
+      if (!_valid(generation)) return;
+      final songs = [...page.songs, ...state.songs];
+      final kept = songs.length > libraryWindowSongs
+          ? songs.sublist(0, libraryWindowSongs)
+          : songs;
+      state = state.copy(
+        songs: kept,
+        windowStart: page.offset,
+        keepWindow: false,
+        total: page.total,
+        loading: false,
+        refreshing: false,
+        loadingMore: false,
+        loaded: true,
+        error: '',
+        moreError: '',
+      );
+    } catch (error) {
+      if (!_valid(generation)) return;
+      state = state.copy(loadingMore: false, moreError: errorText(error));
+    }
+  }
+
   Future<void> _loadSongs(
     CoreApi api,
     String id,
     int generation, {
     bool append = false,
   }) async {
-    final offset = append ? state.songs.length : 0;
+    final offset = append ? state.windowStart + state.songs.length : 0;
     try {
       final page = await api.songs(playlistId: id, offset: offset, limit: 200);
       if (!_valid(generation)) return;
       if (append && page.songs.isEmpty && offset < page.total) {
         throw StateError('曲库内容已变化，请重试');
       }
+      final songs = append ? [...state.songs, ...page.songs] : page.songs;
+      var start = append ? state.windowStart : page.offset;
+      final kept = songs.length > libraryWindowSongs
+          ? songs.sublist(songs.length - libraryWindowSongs)
+          : songs;
+      if (songs.length > libraryWindowSongs) {
+        start += songs.length - libraryWindowSongs;
+      }
       state = state.copy(
-        songs: [if (append) ...state.songs, ...page.songs],
+        songs: kept,
+        windowStart: start,
+        keepWindow: false,
         total: page.total,
         loading: false,
         refreshing: false,
@@ -266,6 +346,8 @@ class LibraryController extends Notifier<LibraryState> {
         loaded: true,
         error: message,
         songs: [],
+        windowStart: 0,
+        keepWindow: false,
       );
     }
   }
@@ -656,6 +738,46 @@ final helloProvider = NotifierProvider<HelloController, HelloState>(
 final playerProvider = NotifierProvider<PlayerController, PlayerView>(
   PlayerController.new,
 );
+
+class PlaybackClockController extends Notifier<PlaybackClock> {
+  @override
+  PlaybackClock build() {
+    final api = ref.watch(coreApiProvider);
+    final positions = api.positions.listen((clock) {
+      if (clock == state) return;
+      state = clock;
+    });
+    ref.onDispose(positions.cancel);
+    ref.listen(playerProvider, (previous, next) {
+      final before = previous?.snapshot;
+      final snap = next.snapshot;
+      final moved =
+          before == null ||
+          before.current?.id != snap.current?.id ||
+          before.state != snap.state ||
+          before.positionMs != snap.positionMs ||
+          before.durationMs != snap.durationMs ||
+          previous?.playbackId != next.playbackId;
+      if (!moved) return;
+      final clock = PlaybackClock(
+        positionMs: snap.positionMs,
+        durationMs: snap.durationMs,
+      );
+      if (clock == state) return;
+      state = clock;
+    });
+    final snap = ref.read(playerProvider).snapshot;
+    return PlaybackClock(
+      positionMs: snap.positionMs,
+      durationMs: snap.durationMs,
+    );
+  }
+}
+
+final playbackClockProvider =
+    NotifierProvider<PlaybackClockController, PlaybackClock>(
+      PlaybackClockController.new,
+    );
 final noticeProvider = NotifierProvider<NoticeController, String>(
   NoticeController.new,
 );

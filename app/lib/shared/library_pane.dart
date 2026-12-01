@@ -74,9 +74,19 @@ class _LibraryPaneState extends ConsumerState<LibraryPane>
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    '${songs.length} / ${library.total} 首',
+                    libraryWindowLabel(library),
                     style: TextStyle(color: context.zero.muted, fontSize: 13),
                   ),
+                  if (library.hasEarlier)
+                    TextButton(
+                      key: const Key('library-load-earlier'),
+                      onPressed: library.loadingMore
+                          ? null
+                          : () => ref
+                                .read(libraryProvider.notifier)
+                                .loadEarlier(),
+                      child: Text(library.loadingMore ? '正在加载' : '更早的曲目'),
+                    ),
                   TextButton(
                     onPressed: busy ? null : toggleSelecting,
                     child: Text(selecting ? '取消多选' : '多选'),

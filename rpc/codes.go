@@ -73,6 +73,7 @@ const (
 	MethodEngineAutoGain = "engine.auto_gain"
 	MethodEngineState    = "engine.state"
 	EventPlayerState     = "player.state"
+	EventPlayerPosition  = "player.position"
 	EventEnginePosition  = "engine.position"
 	EventEnginePlaying   = "engine.state"
 	EventEngineEnded     = "engine.ended"

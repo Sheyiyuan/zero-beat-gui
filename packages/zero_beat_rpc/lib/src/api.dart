@@ -2,7 +2,7 @@ import 'package:zero_beat_core/zero_beat_core.dart';
 
 import 'models.dart';
 
-/// UI 使用的核心门面。播放状态只来自 [states] 与 [playerState]。
+/// UI 使用的核心门面。播放进度来自 [positions]，其余播放状态来自 [states] 与 [playerState]。
 abstract interface class CoreApi {
   Future<HelloResult> hello({
     required String token,
@@ -57,6 +57,10 @@ abstract interface class CoreApi {
   Stream<bool> get connections;
 
   Stream<PlayerView> get states;
+
+  /// Playhead updates. These do not repeat the queue.
+  Stream<PlaybackClock> get positions;
+
   Stream<String> get notices;
 
   /// 连接已断开。重连后必须重新 hello 并拉取快照，不能重放队列里的命令。

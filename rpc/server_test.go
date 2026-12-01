@@ -364,6 +364,50 @@ func TestMethodTimeoutCancelsContext(t *testing.T) {
 	}
 }
 
+func TestPositionChangeDoesNotResendTheQueue(t *testing.T) {
+	fake := newFake()
+	fake.snap.Player.Queue = []store.Song{{
+		ID: "song-1", Source: "bilibili", RemoteID: "BV1", Title: "夜航",
+	}}
+	fake.snap.Player.Current = &fake.snap.Player.Queue[0]
+	fake.snap.Player.Duration = 90 * time.Second
+	fake.snap.Player.PlaybackState = media.StatePlaying
+	srv := startServer(t, fake)
+	c := dial(t, srv)
+	c.hello(t)
+	if !srv.publish(fake.Snapshot()) {
+		t.Fatal("publish")
+	}
+	full := c.read(t)
+	if full["method"] != EventPlayerState {
+		t.Fatalf("first snapshot: %#v", full["method"])
+	}
+	fake.mu.Lock()
+	fake.snap.Player.Position = 2 * time.Second
+	fake.mu.Unlock()
+	if !srv.publish(fake.Snapshot()) {
+		t.Fatal("position publish")
+	}
+	tick := c.read(t)
+	if tick["method"] != EventPlayerPosition {
+		t.Fatalf("position tick resent the snapshot: %#v", tick["method"])
+	}
+	params := object(t, tick["params"])
+	if params["position_ms"] != float64(2000) || params["queue"] != nil {
+		t.Fatalf("position params: %#v", params)
+	}
+	fake.mu.Lock()
+	fake.snap.Player.Volume = 0.2
+	fake.mu.Unlock()
+	if !srv.publish(fake.Snapshot()) {
+		t.Fatal("volume publish")
+	}
+	volume := c.read(t)
+	if volume["method"] != EventPlayerState {
+		t.Fatalf("volume change should send the snapshot: %#v", volume["method"])
+	}
+}
+
 func TestOutboundQueueOverflowClosesConnection(t *testing.T) {
 	fake := newFake()
 	srv := startServer(t, fake)

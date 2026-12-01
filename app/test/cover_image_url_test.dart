@@ -21,6 +21,10 @@ void main() {
       coverImageUrl('https://i0.hdslb.com/cover.jpg'),
       'https://i0.hdslb.com/cover.jpg',
     );
+    expect(
+      coverImageUrl('http://p2.music.126.net/abc==/1.jpg', edge: 128),
+      'https://p2.music.126.net/abc==/1.jpg?param=128y128',
+    );
   });
 
   test('cover fetch does not send the Dart user agent', () async {

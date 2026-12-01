@@ -22,54 +22,25 @@ class LyricsBody extends ConsumerStatefulWidget {
 }
 
 class _LyricsBodyState extends ConsumerState<LyricsBody> {
-  final scroll = ScrollController();
-  final lineKeys = <int, GlobalKey>{};
-  bool following = true;
-  bool autoScrolling = false;
   int version = 0;
-  int lastLine = -1;
-  @override
-  void dispose() {
-    scroll.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final api = ref.watch(coreApiProvider);
-    final view = ref.watch(playerProvider).snapshot;
+    final currentId = ref.watch(
+      playerProvider.select((view) => view.snapshot.current?.id),
+    );
+    final durationMs = ref.watch(
+      playbackClockProvider.select((clock) => clock.durationMs),
+    );
     return AsyncFeature<LyricsResult>(
       target: '${widget.song.id}:$version',
       load: () => api.lyrics(widget.song),
       builder: (context, data, reload) {
-        final position = view.current?.id == widget.song.id
-            ? view.positionMs
-            : 0;
-        int current = -1;
-        for (var i = 0; i < data.lines.length; i++) {
-          if (data.lines[i].startMs + data.offsetMs <= position) current = i;
-        }
-        if (following && current != lastLine) {
-          lastLine = current;
-          WidgetsBinding.instance.addPostFrameCallback((_) async {
-            if (!mounted || !scroll.hasClients || current < 0) return;
-            final target = lineKeys[current]?.currentContext;
-            if (target == null) return;
-            autoScrolling = true;
-            try {
-              await Scrollable.ensureVisible(
-                target,
-                alignment: 0.35,
-                duration: MediaQuery.of(context).disableAnimations
-                    ? Duration.zero
-                    : const Duration(milliseconds: 220),
-                curve: Curves.easeOut,
-              );
-            } finally {
-              autoScrolling = false;
-            }
-          });
-        }
+        final active = currentId == widget.song.id;
+        final duration = active && durationMs > 0
+            ? durationMs
+            : widget.song.durationMs;
         return Column(
           children: [
             Padding(
@@ -134,70 +105,201 @@ class _LyricsBodyState extends ConsumerState<LyricsBody> {
             Expanded(
               child: data.lines.isEmpty
                   ? const Center(child: Text('暂无同步歌词，可尝试更换来源。'))
-                  : NotificationListener<ScrollNotification>(
-                      onNotification: (n) {
-                        // Mouse-wheel scrolling has no dragDetails; treat any
-                        // user scroll as manual, but ignore the programmatic
-                        // ensureVisible animation above.
-                        if (!autoScrolling &&
-                            following &&
-                            (n is ScrollStartNotification ||
-                                n is ScrollUpdateNotification ||
-                                n is UserScrollNotification)) {
-                          setState(() => following = false);
-                        }
-                        return false;
-                      },
-                      child: SingleChildScrollView(
-                        controller: scroll,
-                        child: Column(
-                          children: [
-                            for (var i = 0; i < data.lines.length; i++)
-                              ListTile(
-                                key: lineKeys.putIfAbsent(i, () => GlobalKey()),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                  vertical: 12,
-                                ),
-                                selected: i == current,
-                                title: Text(
-                                  data.lines[i].text,
-                                  style: TextStyle(
-                                    fontSize: i == current ? 22 : 18,
-                                    color: i == current
-                                        ? Theme.of(context).colorScheme.primary
-                                        : null,
-                                  ),
-                                ),
-                                subtitle: data.lines[i].translation.isEmpty
-                                    ? null
-                                    : Text(data.lines[i].translation),
-                                onTap: view.current?.id != widget.song.id
-                                    ? null
-                                    : () => ref
-                                          .read(transportProvider)
-                                          .seek(
-                                            (data.lines[i].startMs +
-                                                    data.offsetMs)
-                                                .clamp(0, view.durationMs),
-                                          ),
-                              ),
-                          ],
-                        ),
-                      ),
+                  : _LyricPane(
+                      lines: data.lines,
+                      offsetMs: data.offsetMs,
+                      active: active,
+                      durationMs: duration,
                     ),
             ),
-            if (!following)
-              TextButton(
-                onPressed: () => setState(() {
-                  following = true;
-                  lastLine = -1;
-                }),
-                child: const Text('回到当前行'),
-              ),
           ],
         );
       },
+    );
+  }
+}
+
+double _lyricExtent(LyricLine line) => line.translation.isEmpty ? 72 : 104;
+
+int _lyricLineAt(List<LyricLine> lines, int offsetMs, int positionMs) {
+  var current = -1;
+  for (var i = 0; i < lines.length; i++) {
+    if (lines[i].startMs + offsetMs <= positionMs) current = i;
+  }
+  return current;
+}
+
+class _LyricPane extends ConsumerStatefulWidget {
+  const _LyricPane({
+    required this.lines,
+    required this.offsetMs,
+    required this.active,
+    required this.durationMs,
+  });
+
+  final List<LyricLine> lines;
+  final int offsetMs;
+  final bool active;
+  final int durationMs;
+
+  @override
+  ConsumerState<_LyricPane> createState() => _LyricPaneState();
+}
+
+class _LyricPaneState extends ConsumerState<_LyricPane> {
+  final scroll = ScrollController();
+  bool following = true;
+  bool autoScrolling = false;
+  int lastLine = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _onPosition(ref.read(playbackClockProvider).positionMs);
+    });
+  }
+
+  @override
+  void didUpdateWidget(_LyricPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.lines, widget.lines) &&
+        oldWidget.offsetMs == widget.offsetMs &&
+        oldWidget.active == widget.active) {
+      return;
+    }
+    lastLine = -1;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _onPosition(ref.read(playbackClockProvider).positionMs);
+    });
+  }
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void _onPosition(int positionMs) {
+    final position = widget.active ? positionMs : 0;
+    final current = _lyricLineAt(widget.lines, widget.offsetMs, position);
+    if (current == lastLine) return;
+    setState(() => lastLine = current);
+    if (following) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(current));
+    }
+  }
+
+  Future<void> _reveal(int index) async {
+    if (!mounted || !scroll.hasClients || index < 0) return;
+    var offset = 0.0;
+    for (var i = 0; i < index; i++) {
+      offset += _lyricExtent(widget.lines[i]);
+    }
+    final viewport = scroll.position.viewportDimension;
+    final target = (offset - viewport * 0.35).clamp(
+      0.0,
+      scroll.position.maxScrollExtent,
+    );
+    autoScrolling = true;
+    try {
+      await scroll.animateTo(
+        target,
+        duration: MediaQuery.of(context).disableAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    } finally {
+      autoScrolling = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(
+      playbackClockProvider,
+      (_, clock) => _onPosition(clock.positionMs),
+    );
+    return Column(
+      children: [
+        Expanded(
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (n) {
+              if (!autoScrolling &&
+                  following &&
+                  (n is ScrollStartNotification ||
+                      n is ScrollUpdateNotification ||
+                      n is UserScrollNotification)) {
+                setState(() => following = false);
+              }
+              return false;
+            },
+            child: ListView.builder(
+              controller: scroll,
+              itemCount: widget.lines.length,
+              itemBuilder: (context, index) {
+                final line = widget.lines[index];
+                final current = index == lastLine;
+                final style = TextStyle(
+                  fontSize: current ? 22 : 18,
+                  color: current ? Theme.of(context).colorScheme.primary : null,
+                );
+                return SizedBox(
+                  height: _lyricExtent(line),
+                  child: InkWell(
+                    onTap: widget.active
+                        ? () => ref
+                              .read(transportProvider)
+                              .seek(
+                                (line.startMs + widget.offsetMs).clamp(
+                                  0,
+                                  widget.durationMs,
+                                ),
+                              )
+                        : null,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            line.text,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: style,
+                          ),
+                          if (line.translation.isNotEmpty)
+                            Text(
+                              line.translation,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        if (!following)
+          TextButton(
+            onPressed: () {
+              setState(() {
+                following = true;
+                lastLine = -1;
+              });
+              _onPosition(ref.read(playbackClockProvider).positionMs);
+            },
+            child: const Text('回到当前行'),
+          ),
+      ],
     );
   }
 }
@@ -604,10 +706,15 @@ class _ClipEditorState extends ConsumerState<ClipEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final view = ref.watch(playerProvider).snapshot;
-    final active = !invalidated && view.current?.id == widget.song.id;
-    final durationMs = active && view.durationMs > 0
-        ? view.durationMs
+    final currentId = ref.watch(
+      playerProvider.select((view) => view.snapshot.current?.id),
+    );
+    final clockDuration = ref.watch(
+      playbackClockProvider.select((clock) => clock.durationMs),
+    );
+    final active = !invalidated && currentId == widget.song.id;
+    final durationMs = active && clockDuration > 0
+        ? clockDuration
         : widget.song.durationMs;
     final duration = durationMs / 1000.0;
     final unknownDuration = durationMs <= 0;

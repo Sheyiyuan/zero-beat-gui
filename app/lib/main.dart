@@ -13,6 +13,9 @@ Future<void> main() async {
   // screen and breaks the player. Keep the activity portrait.
   if (Platform.isAndroid) {
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+    PaintingBinding.instance.imageCache
+      ..maximumSize = 200
+      ..maximumSizeBytes = 32 << 20;
   }
   installDeveloperLogErrorHandlers();
   final appearance = await StartupAppearance.load();

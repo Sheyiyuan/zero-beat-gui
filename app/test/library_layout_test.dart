@@ -25,7 +25,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final headerX = tester.getTopLeft(find.text('本地 · 1 首')).dx;
-    final countX = tester.getTopLeft(find.text('1 / 1 首')).dx;
+    final countX = tester.getTopLeft(find.text('1 首')).dx;
     final songX = tester
         .getTopLeft(find.byKey(const ValueKey('song-cover-song-1')))
         .dx;

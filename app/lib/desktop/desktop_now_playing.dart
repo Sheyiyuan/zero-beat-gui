@@ -13,6 +13,7 @@ import '../features/session.dart';
 import '../features/song_actions.dart';
 import '../shared/cover_art.dart';
 import '../shared/playback.dart';
+import '../shared/seek_bar.dart';
 import '../shared/song_tile.dart';
 import 'desktop_pages.dart';
 
@@ -115,16 +116,6 @@ class _Details extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final clip = ref.watch(displayedClipProvider);
-    final position = ref.watch(
-      playerProvider.select((v) => v.snapshot.positionMs),
-    );
-    final clipLine = clip == null
-        ? null
-        : playbackClipSubtitle(
-            clipStartMs: clip.startMs,
-            clipEndMs: clip.endMs,
-            positionMs: position,
-          );
     final actionStyle = OutlinedButton.styleFrom(
       minimumSize: const Size(0, 36),
       padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -166,10 +157,11 @@ class _Details extends ConsumerWidget {
             ),
           ],
         ),
-        if (clipLine != null) ...[
+        if (clip != null) ...[
           const SizedBox(height: 8),
-          Text(
-            clipLine,
+          LiveClipSubtitle(
+            clipStartMs: clip.startMs,
+            clipEndMs: clip.endMs,
             style: TextStyle(color: context.zero.accent, fontSize: 13),
           ),
         ],

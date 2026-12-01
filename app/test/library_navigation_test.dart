@@ -82,6 +82,35 @@ void main() {
     },
   );
 
+  test('a long playlist stays inside a 400 song window', () async {
+    final api = PagingApi()
+      ..pageTotal = 800
+      ..libraryPlaylists = [samplePlaylist(id: 'a')];
+    final container = ProviderContainer(
+      overrides: [coreApiProvider.overrideWithValue(api)],
+    );
+    addTearDown(container.dispose);
+    addTearDown(api.closeControllers);
+    container.read(libraryProvider);
+    await Future<void>.delayed(Duration.zero);
+    final controller = container.read(libraryProvider.notifier);
+    await controller.loadMore();
+    expect(container.read(libraryProvider).songs, hasLength(400));
+    expect(container.read(libraryProvider).windowStart, 0);
+    await controller.loadMore();
+    final window = container.read(libraryProvider);
+    expect(window.songs, hasLength(400));
+    expect(window.windowStart, 200);
+    expect(window.songs.first.id, 'a-200');
+    expect(window.hasEarlier, isTrue);
+    expect(window.hasMore, isTrue);
+    await controller.loadEarlier();
+    final restored = container.read(libraryProvider);
+    expect(restored.windowStart, 0);
+    expect(restored.songs, hasLength(400));
+    expect(restored.songs.first.id, 'a-0');
+  });
+
   test(
     'search pagination retries the failed page and resets on new query',
     () async {
@@ -180,6 +209,7 @@ void main() {
 class PagingApi extends FakeCoreApi {
   Completer<SongPage>? blockA;
   bool failMore = false;
+  int pageTotal = 205;
   final pagesRequested = <int>[];
   Completer<SearchView>? pendingSearch;
   @override
@@ -190,12 +220,13 @@ class PagingApi extends FakeCoreApi {
   }) async {
     if (playlistId == 'a' && blockA != null) return blockA!.future;
     if (offset > 0 && failMore) throw StateError('追加失败');
+    final total = pageTotal;
     return SongPage(
       songs: List.generate(
-        (205 - offset).clamp(0, limit),
+        (total - offset).clamp(0, limit),
         (i) => sampleSong(id: '$playlistId-${offset + i}'),
       ),
-      total: 205,
+      total: total,
       offset: offset,
       limit: limit,
     );

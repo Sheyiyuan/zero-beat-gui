@@ -25,7 +25,17 @@ class DiscoverPage extends StatelessWidget {
           children: [
             ListTile(
               title: const Row(
-                children: [Text('电台与公开主页'), SizedBox(width: 8), _BetaMark()],
+                children: [
+                  Flexible(
+                    child: Text(
+                      '电台与公开主页',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  SizedBox(width: 8),
+                  _BetaMark(),
+                ],
               ),
               subtitle: const Text('电台、歌手和用户的公开内容'),
               leading: const Icon(AppIcons.podcast),

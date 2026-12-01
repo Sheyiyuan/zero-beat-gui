@@ -13,7 +13,6 @@ import '../features/playback_clip.dart';
 import '../features/session.dart';
 import '../platform/desktop_mode.dart';
 import '../shared/cover_art.dart';
-import '../shared/playback.dart';
 import '../shared/player_bar.dart';
 import '../shared/seek_bar.dart';
 
@@ -73,11 +72,7 @@ class DesktopPlayerBar extends ConsumerWidget {
                                 mode: view.snapshot.mode.value,
                                 compact: width < 760,
                               ),
-                              _CompactSeek(
-                                positionMs: view.snapshot.positionMs,
-                                durationMs: view.snapshot.durationMs,
-                                onSeek: transport.seek,
-                              ),
+                              _CompactSeek(onSeek: transport.seek),
                             ],
                           ),
                         ),
@@ -128,13 +123,6 @@ class _TrackInfo extends ConsumerWidget {
     final view = ref.watch(playerProvider);
     final song = view.snapshot.current;
     final clip = ref.watch(displayedClipProvider);
-    final clipLine = clip == null
-        ? null
-        : playbackClipSubtitle(
-            clipStartMs: clip.startMs,
-            clipEndMs: clip.endMs,
-            positionMs: view.snapshot.positionMs,
-          );
     final buffering = view.snapshot.state == PlaybackStatus.valueBuffering;
     final notice = view.noticeLevel == 'error' ? '' : view.notice;
     final noticeStyle = TextStyle(color: context.zero.warning, fontSize: 11.5);
@@ -168,11 +156,10 @@ class _TrackInfo extends ConsumerWidget {
                   ),
                 ),
               ),
-              if (clipLine != null)
-                Text(
-                  clipLine,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              if (clip != null)
+                LiveClipSubtitle(
+                  clipStartMs: clip.startMs,
+                  clipEndMs: clip.endMs,
                   style: TextStyle(color: context.zero.accent, fontSize: 12),
                 )
               else if (song != null && song.artist.isNotEmpty)
@@ -262,19 +249,14 @@ class _Transport extends ConsumerWidget {
   }
 }
 
-class _CompactSeek extends StatelessWidget {
-  const _CompactSeek({
-    required this.positionMs,
-    required this.durationMs,
-    required this.onSeek,
-  });
+class _CompactSeek extends ConsumerWidget {
+  const _CompactSeek({required this.onSeek});
 
-  final int positionMs;
-  final int durationMs;
   final ValueChanged<int> onSeek;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final clock = ref.watch(playbackClockProvider);
     return SliderTheme(
       data: SliderTheme.of(context).copyWith(
         trackHeight: 3,
@@ -284,8 +266,8 @@ class _CompactSeek extends StatelessWidget {
       child: SizedBox(
         height: 28,
         child: SeekBar(
-          positionMs: positionMs,
-          durationMs: durationMs,
+          positionMs: clock.positionMs,
+          durationMs: clock.durationMs,
           onSeek: onSeek,
         ),
       ),

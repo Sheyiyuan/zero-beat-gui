@@ -191,7 +191,8 @@ void main() {
 
     await tester.tap(find.text('播放歌单'));
     await tester.pumpAndSettle();
-    expect(api.played, ['song-1']);
+    // The batch target is the playlist id so the core can shuffle the start.
+    expect(api.played, ['remote-1']);
     expect(tester.takeException(), isNull);
   });
 

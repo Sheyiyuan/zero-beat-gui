@@ -184,6 +184,8 @@ class RpcClient implements CoreApi, CoreFeatureTransport {
   final Map<int, Completer<RpcMessage>> _pending = {};
   final StreamController<PlayerView> _states =
       StreamController<PlayerView>.broadcast();
+  final StreamController<PlaybackClock> _positions =
+      StreamController<PlaybackClock>.broadcast();
   final StreamController<String> _notices =
       StreamController<String>.broadcast();
   final List<int> _buffer = [];
@@ -214,6 +216,9 @@ class RpcClient implements CoreApi, CoreFeatureTransport {
 
   @override
   Stream<PlayerView> get states => _states.stream;
+
+  @override
+  Stream<PlaybackClock> get positions => _positions.stream;
 
   @override
   Stream<String> get notices => _notices.stream;
@@ -625,6 +630,17 @@ class RpcClient implements CoreApi, CoreFeatureTransport {
       } catch (_) {}
       return;
     }
+    if (method == RpcMethod.playerPosition) {
+      try {
+        final params = objectOf(message.params, method!);
+        final clock = PlaybackClock(
+          positionMs: (params['position_ms'] as num?)?.toInt() ?? 0,
+          durationMs: (params['duration_ms'] as num?)?.toInt() ?? 0,
+        );
+        if (!_positions.isClosed) _positions.add(clock);
+      } catch (_) {}
+      return;
+    }
     if (method != null && method.endsWith('.changed')) {
       if (!_changes.isClosed) _changes.add(method);
       return;
@@ -741,6 +757,7 @@ class RpcClient implements CoreApi, CoreFeatureTransport {
     if (!_changes.isClosed) await _changes.close();
     if (!_connections.isClosed) await _connections.close();
     if (!_states.isClosed) await _states.close();
+    if (!_positions.isClosed) await _positions.close();
     if (!_notices.isClosed) await _notices.close();
   }
 }

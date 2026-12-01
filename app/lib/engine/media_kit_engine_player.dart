@@ -21,6 +21,15 @@ class MediaKitEnginePlayer implements EnginePlayer {
   EnginePlayerListener? _listener;
   int? _descriptor;
 
+  Future<void> _capCache() async {
+    final platform = _player.platform;
+    if (platform is! NativePlayer) return;
+    try {
+      await platform.setProperty('demuxer-max-bytes', '${16 << 20}');
+      await platform.setProperty('demuxer-max-back-bytes', '${8 << 20}');
+    } catch (_) {}
+  }
+
   @override
   Future<void> open({
     required String url,
@@ -29,6 +38,7 @@ class MediaKitEnginePlayer implements EnginePlayer {
     Duration? end,
     required bool play,
   }) async {
+    await _capCache();
     if (Platform.isAndroid && url.startsWith('content://')) {
       _descriptor = await AndroidStorage.openDescriptor(url);
       url = 'fd://${_descriptor!}';

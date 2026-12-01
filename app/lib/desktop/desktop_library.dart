@@ -222,7 +222,7 @@ class _DesktopLibraryViewState extends ConsumerState<DesktopLibraryView>
                     key: ValueKey('track-${song.id}'),
                     song: song,
                     index: _query.isEmpty
-                        ? index + 1
+                        ? library.windowStart + index + 1
                         : loaded.indexOf(song) + 1,
                     columns: columns,
                     current: current == song.id,
@@ -275,7 +275,7 @@ class _DesktopLibraryViewState extends ConsumerState<DesktopLibraryView>
 
   Widget _toolbar(LibraryState library, int loadedCount) {
     final countText = _query.isEmpty
-        ? '${library.total} 首'
+        ? libraryWindowLabel(library)
         : '筛选 $loadedCount / ${library.total} 首';
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -328,6 +328,14 @@ class _DesktopLibraryViewState extends ConsumerState<DesktopLibraryView>
               style: TextStyle(color: context.zero.muted, fontSize: 12.5),
             ),
           ),
+          if (library.hasEarlier)
+            TextButton(
+              key: const Key('library-load-earlier'),
+              onPressed: library.loadingMore
+                  ? null
+                  : () => ref.read(libraryProvider.notifier).loadEarlier(),
+              child: Text(library.loadingMore ? '正在加载' : '更早的曲目'),
+            ),
           TextButton.icon(
             onPressed: busy ? null : toggleSelecting,
             icon: const Icon(AppIcons.select, size: 16),

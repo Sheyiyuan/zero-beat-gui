@@ -119,9 +119,9 @@ class ProgressRingPlayButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final snapshot = ref.watch(playerProvider).snapshot;
-    final duration = snapshot.durationMs;
-    final progress = duration > 0 ? snapshot.positionMs / duration : null;
+    final clock = ref.watch(playbackClockProvider);
+    final duration = clock.durationMs;
+    final progress = duration > 0 ? clock.positionMs / duration : null;
     return SizedBox.square(
       dimension: size,
       child: Stack(
@@ -501,13 +501,6 @@ class PlayerBar extends ConsumerWidget {
     final song = view.snapshot.current;
     final narrow = MediaQuery.sizeOf(context).width < 820;
     final clip = ref.watch(displayedClipProvider);
-    final clipLine = clip != null
-        ? playbackClipSubtitle(
-            clipStartMs: clip.startMs,
-            clipEndMs: clip.endMs,
-            positionMs: view.snapshot.positionMs,
-          )
-        : null;
     final transport = ref.read(transportProvider);
     Widget titleFor(Song? track, {bool tappable = true}) {
       final trackTitle = track?.title.isNotEmpty == true
@@ -528,11 +521,10 @@ class PlayerBar extends ConsumerWidget {
               color: context.zero.text,
             ),
           ),
-          if (clipLine != null)
-            Text(
-              clipLine,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+          if (clip != null)
+            LiveClipSubtitle(
+              clipStartMs: clip.startMs,
+              clipEndMs: clip.endMs,
               style: TextStyle(color: context.zero.accent, fontSize: 12),
             )
           else if (trackArtist.isNotEmpty)
@@ -641,11 +633,7 @@ class PlayerBar extends ConsumerWidget {
                   children: [
                     titleFor(song),
                     PlayerNotices(),
-                    SeekBar(
-                      positionMs: view.snapshot.positionMs,
-                      durationMs: view.snapshot.durationMs,
-                      onSeek: transport.seek,
-                    ),
+                    LiveSeekBar(onSeek: transport.seek),
                   ],
                 ),
               ),
@@ -740,13 +728,6 @@ class NowPlayingBody extends ConsumerWidget {
     final view = ref.watch(playerProvider);
     final song = view.snapshot.current;
     final clip = ref.watch(displayedClipProvider);
-    final clipLine = clip != null
-        ? playbackClipSubtitle(
-            clipStartMs: clip.startMs,
-            clipEndMs: clip.endMs,
-            positionMs: view.snapshot.positionMs,
-          )
-        : null;
     final transport = ref.read(transportProvider);
     final screen = MediaQuery.sizeOf(context);
     final cover = [
@@ -828,10 +809,11 @@ class NowPlayingBody extends ConsumerWidget {
                 ],
               ),
             ),
-            if (clipLine != null) ...[
+            if (clip != null) ...[
               const SizedBox(height: 8),
-              Text(
-                clipLine,
+              LiveClipSubtitle(
+                clipStartMs: clip.startMs,
+                clipEndMs: clip.endMs,
                 style: TextStyle(color: context.zero.accent, fontSize: 14),
               ),
             ],
@@ -872,12 +854,7 @@ class NowPlayingBody extends ConsumerWidget {
             ],
             const SizedBox(height: 16),
             PlayerNotices(),
-            SeekBar(
-              stacked: true,
-              positionMs: view.snapshot.positionMs,
-              durationMs: view.snapshot.durationMs,
-              onSeek: transport.seek,
-            ),
+            LiveSeekBar(stacked: true, onSeek: transport.seek),
             const SizedBox(height: 4),
             LayoutBuilder(
               builder: (context, constraints) {

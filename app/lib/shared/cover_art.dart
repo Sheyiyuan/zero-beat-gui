@@ -100,7 +100,7 @@ class CoverImageProvider extends ImageProvider<CoverImageProvider> {
 /// NetEase originals are often multi-megabyte progressive JPEGs, and Android
 /// blocks cleartext HTTP. Ask the CDN for a small HTTPS rendition so list
 /// thumbnails and the now-playing cover can actually decode.
-String coverImageUrl(String raw) {
+String coverImageUrl(String raw, {int edge = 640}) {
   var url = raw.trim();
   if (url.startsWith('//')) url = 'https:$url';
   if (url.startsWith('http://') && url.contains('music.126.net')) {
@@ -108,7 +108,8 @@ String coverImageUrl(String raw) {
   }
   final host = Uri.tryParse(url)?.host ?? '';
   if (!host.endsWith('music.126.net') || url.contains('param=')) return url;
-  return url.contains('?') ? '$url&param=640y640' : '$url?param=640y640';
+  final param = '${edge}y$edge';
+  return url.contains('?') ? '$url&param=$param' : '$url?param=$param';
 }
 
 class CoverArt extends StatelessWidget {
@@ -125,14 +126,15 @@ class CoverArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final requested = coverImageUrl(cover);
+    final requested = coverImageUrl(cover, edge: size <= 96 ? 128 : 640);
     final uri = Uri.tryParse(requested);
     final remote =
         uri != null && (uri.isScheme('http') || uri.isScheme('https'));
     // Covers are square or 16:9 (video sources); decode wide enough that a
     // 16:9 frame still fills the square crop without upscaling.
     final decodeWidth = (size * MediaQuery.devicePixelRatioOf(context) * 1.8)
-        .ceil();
+        .ceil()
+        .clamp(1, 960);
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius ?? (size >= 160 ? 20 : 10)),
       child: SizedBox(

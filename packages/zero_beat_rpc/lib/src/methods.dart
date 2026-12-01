@@ -22,6 +22,7 @@ abstract final class RpcMethod {
   static const queueMove = 'player.queue_move';
   static const queueClear = 'player.queue_clear';
   static const playerState = 'player.state';
+  static const playerPosition = 'player.position';
   static const quit = 'app.quit';
   static const engineLoad = 'engine.load';
   static const enginePause = 'engine.pause';

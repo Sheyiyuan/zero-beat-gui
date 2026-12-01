@@ -44,17 +44,25 @@ class ZeroAudioHandler extends BaseAudioHandler with SeekHandler {
   PlayerView? _view;
   String? _modeBeforeShuffle;
   StreamSubscription<PlayerView>? _states;
+  StreamSubscription<PlaybackClock>? _positions;
+  int _anchorMs = 0;
+  DateTime _anchorAt = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _anchorPlaying = false;
+  int _notifiedDurationMs = 0;
   StreamSubscription<void>? _noisy;
   StreamSubscription<AudioInterruptionEvent>? _interruptions;
 
   void bindPlayback() {
     _states ??= api.states.listen(publish);
+    _positions ??= api.positions.listen(_notePosition);
     unawaited(api.playerState().then(publish, onError: (_) {}));
   }
 
   Future<void> rebind(CoreApi next) async {
     await _states?.cancel();
+    await _positions?.cancel();
     _states = null;
+    _positions = null;
     api = next;
     bindPlayback();
   }
@@ -99,6 +107,29 @@ class ZeroAudioHandler extends BaseAudioHandler with SeekHandler {
         view.snapshot.state == PlaybackStatus.valuePlaying;
   }
 
+  void _notePosition(PlaybackClock clock) {
+    final view = _view;
+    if (view == null) return;
+    final elapsed = DateTime.now().difference(_anchorAt).inMilliseconds;
+    final expected = _anchorPlaying ? _anchorMs + elapsed : _anchorMs;
+    final durationChanged = clock.durationMs != _notifiedDurationMs;
+    if ((clock.positionMs - expected).abs() < 1500 && !durationChanged) return;
+    _notifiedDurationMs = clock.durationMs;
+    _anchor(clock.positionMs, _anchorPlaying);
+    playbackState.add(
+      playbackState.value.copyWith(
+        updatePosition: Duration(milliseconds: clock.positionMs),
+        speed: _anchorPlaying ? 1 : 0,
+      ),
+    );
+  }
+
+  void _anchor(int positionMs, bool playing) {
+    _anchorMs = positionMs;
+    _anchorAt = DateTime.now();
+    _anchorPlaying = playing;
+  }
+
   void publish(PlayerView view) {
     _view = view;
     final song = view.snapshot.current;
@@ -119,6 +150,8 @@ class ZeroAudioHandler extends BaseAudioHandler with SeekHandler {
     }
     final playing = view.snapshot.state == PlaybackStatus.valuePlaying;
     final buffering = view.snapshot.state == PlaybackStatus.valueBuffering;
+    _notifiedDurationMs = view.snapshot.durationMs;
+    _anchor(view.snapshot.positionMs, playing);
     final mode = view.snapshot.mode.value;
     playbackState.add(
       playbackState.value.copyWith(
@@ -296,7 +329,9 @@ class ZeroAudioHandler extends BaseAudioHandler with SeekHandler {
 
   Future<void> shutdown() async {
     await _states?.cancel();
+    await _positions?.cancel();
     _states = null;
+    _positions = null;
     await _noisy?.cancel();
     await _interruptions?.cancel();
     await focus.close();

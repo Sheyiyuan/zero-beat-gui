@@ -20,7 +20,13 @@ mixin PlaylistSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   /// Drops the selection when another playlist opens. Call from `build`.
   void syncSelectionTarget(LibraryState library) {
-    if (target == library.selectedPlaylistId) return;
+    if (target == library.selectedPlaylistId) {
+      if (!all) {
+        final ids = {for (final song in library.songs) song.id};
+        selected.removeWhere((id) => !ids.contains(id));
+      }
+      return;
+    }
     target = library.selectedPlaylistId;
     selected.clear();
     removedSongIds.clear();

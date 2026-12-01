@@ -191,6 +191,19 @@ func (c *clientConn) notify(method string, params any) bool {
 	return c.enqueue(body, nil)
 }
 
+func (c *clientConn) notifyCoalesced(method string, params any) bool {
+	body, err := encodeNotice(method, params)
+	if err != nil {
+		log.Printf("rpc: encode notice: %s", redact(err.Error()))
+		return false
+	}
+	if c.out.pushCoalesced(body) {
+		return true
+	}
+	c.close()
+	return false
+}
+
 func (c *clientConn) Call(ctx context.Context, method string, params any, timeout time.Duration) (json.RawMessage, error) {
 	if timeout > 0 {
 		var cancel context.CancelFunc

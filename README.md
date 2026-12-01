@@ -4,9 +4,7 @@
 
 界面用 Flutter 重写；曲库、搜索、登录、下载、同步和播放决策通过公开 Go `session` SDK 复用；声音由 Dart 侧的 libmpv（media_kit）输出。
 
-> **状态：完整功能接入与平台验收进行中，0.8.0 未发布。** 已有 Session、原生动态库、RPC、Linux / Android 独立界面和 media_kit 播放接线。支持歌单浏览与分页、搜索与分页、链接播放、播放队列、手动重连与 Android 音频焦点协调。构建和设备验证的实际结果见[首批验收记录](docs/16-first-gui-validation.md)。技术选型与取舍见 [docs/09-evaluation.md](docs/09-evaluation.md) 和 [docs/decisions/](docs/decisions/)。
-
-> **发布安排：TUI / core 的 v0.8.0 暂不发布，等待 GUI 完成并通过联合验收后一起发布。** GUI 保留独立应用版本规划。已完成的接口与 TUI 行为见 [0.8.0 更新说明](https://github.com/Sheyiyuan/zero-beat-tui/blob/main/docs/release-notes-v0.8.0.md)。
+> **状态：Android v0.1.0 为测试版，桌面安装包暂缓。** 手机端已通过初步稳定测试，安装包见 [v0.1.0 发布说明](docs/release-notes-v0.1.0.md)。Linux 桌面可以本地构建，但不在本版发布范围内。TUI / core v0.8.0 仍未发布。已有 Session、原生动态库、RPC、Linux / Android 独立界面和 media_kit 播放接线。
 
 core / TUI 模块拆分、媒体与键位解耦、go-git 后端和写前校验已落地；评论、相关推荐、用户／歌手主页、播客电台接口已在 TUI 接入并回归。GUI 已接入账号、曲库批量操作、歌词、评论／相关推荐、主页／电台、下载和同步页面；当前继续完成双端功能与异常路径验收。逐项证据和剩余验收见[完整功能验收](docs/17-full-gui-parity.md)，TUI 验证不能替代 GUI 平台验收。
 
@@ -89,6 +87,7 @@ TUI（zero） ── 同一把 instance.lock ── GUI（Flutter）
 | [14-implementation-plan](docs/14-implementation-plan.md) | D0–D5 实施清单、依赖关系与联合发布门槛 |
 | [17-full-gui-parity](docs/17-full-gui-parity.md) | 本轮功能矩阵、自动检查和设备验收状态 |
 | [18-android-device-validation](docs/18-android-device-validation.md) | Android 16 扫描／出声／歌词验收、后台连接与 SAF 修复、设备待验证项目 |
+| [v0.1.0 发布说明](docs/release-notes-v0.1.0.md) | Android arm64 测试包的安装范围、未包含内容和对应源码 |
 | [15-design-preview](docs/15-design-preview.md) | 十三张 SVG 画板、四套配色与预览入口 |
 | [设计预览](design/index.html) / [设计规范](design/README.md) | 离线切换桌面与移动端画板、共享视觉 token |
 | [Dart 数据契约](packages/zero_beat_core/README.md) | 扩展 DTO、生成与校验、与当前 core 的对应边界 |
@@ -112,7 +111,7 @@ TUI（zero） ── 同一把 instance.lock ── GUI（Flutter）
 
 运行 `source zero-beat-gui/tool/dev-env.sh` 后在集成仓库执行 `make gui-linux` / `make gui-android`。Linux 使用自绘窗口和常用快捷键；关闭默认转后台，有实际托盘宿主才隐藏，否则最小化。移动端使用三个独立返回栈。运行步骤及隔离数据方法见[应用说明](app/README.md)。
 
-Android arm64 构建先校验固定 FFmpeg 源码，再构建原生封装库和 Go 核心，最后验证 APK 的依赖闭包与 16KB 对齐。当前不生成发布标签或正式发布。macOS、Windows 构建与设备验收不在本轮完成范围。
+Android arm64 构建先校验固定 FFmpeg 源码，再构建原生封装库和 Go 核心，最后验证 APK 的依赖闭包与 16KB 对齐。v0.1.0 测试包只发布这个 arm64 APK。macOS、Windows 与 Linux 桌面安装包不在本轮发布范围。
 
 ## 许可
 

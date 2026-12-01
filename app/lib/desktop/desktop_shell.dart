@@ -496,11 +496,7 @@ class _MiniPlayer extends ConsumerWidget {
                 ),
               ],
             ),
-            SeekBar(
-              positionMs: view.snapshot.positionMs,
-              durationMs: view.snapshot.durationMs,
-              onSeek: transport.seek,
-            ),
+            LiveSeekBar(onSeek: transport.seek),
           ],
         ),
       ),

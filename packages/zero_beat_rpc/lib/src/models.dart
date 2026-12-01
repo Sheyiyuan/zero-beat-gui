@@ -16,6 +16,22 @@ class AccountBrief {
   );
 }
 
+class PlaybackClock {
+  const PlaybackClock({this.positionMs = 0, this.durationMs = 0});
+
+  final int positionMs;
+  final int durationMs;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlaybackClock &&
+      other.positionMs == positionMs &&
+      other.durationMs == durationMs;
+
+  @override
+  int get hashCode => Object.hash(positionMs, durationMs);
+}
+
 class PlayerView {
   PlayerView({
     required this.playbackId,

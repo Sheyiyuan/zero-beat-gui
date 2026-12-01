@@ -1,7 +1,57 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/theme.dart';
+import '../features/session.dart';
 import 'playback.dart';
+
+class LiveSeekBar extends ConsumerWidget {
+  const LiveSeekBar({required this.onSeek, this.stacked = false, super.key});
+
+  final ValueChanged<int> onSeek;
+  final bool stacked;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final clock = ref.watch(playbackClockProvider);
+    return SeekBar(
+      positionMs: clock.positionMs,
+      durationMs: clock.durationMs,
+      onSeek: onSeek,
+      stacked: stacked,
+    );
+  }
+}
+
+class LiveClipSubtitle extends ConsumerWidget {
+  const LiveClipSubtitle({
+    required this.clipStartMs,
+    required this.clipEndMs,
+    this.style,
+    super.key,
+  });
+
+  final int clipStartMs;
+  final int clipEndMs;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final positionMs = ref.watch(playbackClockProvider).positionMs;
+    final text = playbackClipSubtitle(
+      clipStartMs: clipStartMs,
+      clipEndMs: clipEndMs,
+      positionMs: positionMs,
+    );
+    if (text == null) return const SizedBox.shrink();
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+  }
+}
 
 class SeekBar extends StatefulWidget {
   const SeekBar({
