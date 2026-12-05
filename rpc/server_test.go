@@ -408,6 +408,49 @@ func TestPositionChangeDoesNotResendTheQueue(t *testing.T) {
 	}
 }
 
+func TestNoticeResetsAfterClear(t *testing.T) {
+	fake := newFake()
+	srv := startServer(t, fake)
+	c := dial(t, srv)
+	c.hello(t)
+
+	snap := fake.Snapshot()
+	snap.Notice = "正在缓冲，请稍候"
+	snap.NoticeLevel = "info"
+	if !srv.publish(snap) {
+		t.Fatal("first notice publish")
+	}
+	if msg := c.read(t); msg["method"] != EventNotice {
+		t.Fatalf("expected first notice event, got %#v", msg["method"])
+	}
+	if msg := c.read(t); msg["method"] != EventPlayerState {
+		t.Fatalf("expected player state after first notice, got %#v", msg["method"])
+	}
+
+	// 清空后只发状态快照，不发空 notice，但必须重置 lastNotice。
+	snap.Notice = ""
+	snap.NoticeLevel = ""
+	if !srv.publish(snap) {
+		t.Fatal("clear notice publish")
+	}
+	if msg := c.read(t); msg["method"] != EventPlayerState {
+		t.Fatalf("expected only player state on clear, got %#v", msg["method"])
+	}
+
+	// 再次出现相同文案时应重新推送 notice。
+	snap.Notice = "正在缓冲，请稍候"
+	snap.NoticeLevel = "info"
+	if !srv.publish(snap) {
+		t.Fatal("second notice publish")
+	}
+	if msg := c.read(t); msg["method"] != EventNotice {
+		t.Fatalf("expected repeated notice after clear, got %#v", msg["method"])
+	}
+	if msg := c.read(t); msg["method"] != EventPlayerState {
+		t.Fatalf("expected player state after second notice, got %#v", msg["method"])
+	}
+}
+
 func TestOutboundQueueOverflowClosesConnection(t *testing.T) {
 	fake := newFake()
 	srv := startServer(t, fake)

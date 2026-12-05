@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zero_beat_core/zero_beat_core.dart';
 import 'package:zero_beat_gui/app/layout.dart';
 import 'package:zero_beat_gui/shared/playback.dart';
 import 'package:zero_beat_rpc/zero_beat_rpc.dart';
@@ -94,6 +95,35 @@ void main() {
       expect(_onMine('正在重试…'), findsOneWidget);
     },
   );
+
+  testWidgets('transient buffering notice clears naturally when playback is ready', (
+    tester,
+  ) async {
+    const buffering = '正在缓冲，请稍候';
+    final api = FakeCoreApi();
+    addTearDown(api.closeControllers);
+    await pumpApp(
+      tester,
+      api: api,
+      layout: AppLayout.mobile,
+      size: const Size(800, 900),
+    );
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+
+    api.notify(buffering);
+    api.emit(playerView(notice: buffering, noticeLevel: 'info'));
+    await tester.pumpAndSettle();
+
+    expect(_onMine(buffering), findsOneWidget);
+    expect(find.byKey(const Key('core-notice')), findsNothing);
+
+    api.emit(playerView(state: PlaybackStatus.valuePlaying, notice: ''));
+    await tester.pumpAndSettle();
+
+    expect(_onMine(buffering), findsNothing);
+    expect(find.text(buffering), findsNothing);
+  });
 }
 
 Finder _onMine(String text) => find.descendant(

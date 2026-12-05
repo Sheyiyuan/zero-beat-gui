@@ -225,9 +225,7 @@ func (s *Server) publish(snap session.Snapshot) bool {
 	s.hasSnap = true
 	c := s.control
 	sendNotice := snap.Notice != "" && snap.Notice != s.lastNotice
-	if sendNotice {
-		s.lastNotice = snap.Notice
-	}
+	s.lastNotice = snap.Notice
 	level := snap.NoticeLevel
 	text := snap.Notice
 	s.mu.Unlock()

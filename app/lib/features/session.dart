@@ -595,6 +595,12 @@ class NoticeController extends Notifier<String> {
         .watch(coreApiProvider)
         .notices
         .listen((text) => state = text);
+    ref.listen(playerProvider, (previous, next) {
+      final prev = previous?.notice ?? '';
+      if (prev.isNotEmpty && next.notice != prev && state == prev) {
+        state = '';
+      }
+    });
     ref.onDispose(subscription.cancel);
     return '';
   }

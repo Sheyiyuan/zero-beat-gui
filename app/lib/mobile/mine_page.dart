@@ -221,6 +221,13 @@ class _MinePageState extends ConsumerState<MinePage> {
     final connected = ref.watch(connectionProvider);
     final hello = ref.watch(helloProvider);
     final notice = ref.watch(noticeProvider);
+    final playerView = ref.watch(playerProvider);
+    final playerInlineNotice = playerView.noticeLevel == 'error'
+        ? ''
+        : playerView.notice;
+    final showCoreNotice =
+        notice.isNotEmpty &&
+        !(notice == playerInlineNotice && notice != _dismissedPlayerNotice);
     final result = hello.result;
     final fallback = result?.accounts.entries.toList() ?? const [];
     final accountSummary = _accountSummary(fallback);
@@ -294,7 +301,7 @@ class _MinePageState extends ConsumerState<MinePage> {
           ],
           if (hello.error.isNotEmpty)
             Text(hello.error, style: TextStyle(color: context.zero.danger)),
-          if (notice.isNotEmpty) ...[
+          if (showCoreNotice) ...[
             const SizedBox(height: 12),
             Text(
               notice,
