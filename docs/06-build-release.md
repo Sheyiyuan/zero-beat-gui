@@ -1,6 +1,6 @@
 # 构建与发布
 
-Android arm64 测试包以 GUI `v0.1.0` 预发布，桌面安装包暂缓。core／TUI 0.8.0 继续不发布。不要在主仓库打 `v0.1.0`：`v*` 标签会走 TUI 的 GoReleaser，非预发布还会替换 `releases/latest`。本页前半是当前可执行入口，macOS／Windows 部分保留后续平台约定。
+Android arm64 测试包已以 GUI `v0.1.1` 预发布（继 `v0.1.0` 后的首个测试补丁包，仅 Android arm64），桌面安装包暂缓。core／TUI 0.8.0 继续不发布。不要在主仓库打 `v0.1.*`：`v*` 标签会走 TUI 的 GoReleaser，非预发布还会替换 `releases/latest`。本页前半是当前可执行入口，macOS／Windows 部分保留后续平台约定。
 
 ## 当前构建入口
 
