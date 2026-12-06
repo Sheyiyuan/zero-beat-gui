@@ -39,11 +39,11 @@
 
 当前测试版提供 `arm64-v8a` 调试签名 APK，要求 **Android 7.0（API 24）及以上**：
 
-1. 从 Release 页面下载 `zero-beat-gui-0.1.1-android-arm64.apk`（或已发布的 `v0.1.0` 包）。
+1. 从 Release 页面下载 `zero-beat-gui-0.1.1-android-arm64-release.apk`（推荐日常测试，体积更小更流畅；如需连接 Flutter DevTools 排障可下载 `-debug.apk`）。
 2. 在手机上直接打开 APK 并允许「安装未知来源应用」，或通过 USB 使用 `adb` 覆盖安装：
 
 ```bash
-adb install -r zero-beat-gui-0.1.1-android-arm64.apk
+adb install -r zero-beat-gui-0.1.1-android-arm64-release.apk
 ```
 
 > 调试密钥签名仅供侧载测试，覆盖安装时请保留同一签名渠道。当前验收进度与已知边界见 [完整功能验收](docs/17-full-gui-parity.md) 与 [Android 设备验收](docs/18-android-device-validation.md)。
@@ -55,7 +55,7 @@ adb install -r zero-beat-gui-0.1.1-android-arm64.apk
 ```bash
 source zero-beat-gui/tool/dev-env.sh
 make check-gui      # 运行 Go 与 Dart 测试及契约检查
-make gui-android    # 构建 Android arm64 原生库与调试 APK
+make gui-android    # 一次性构建 Android arm64 原生库与 release / debug 双 APK
 make gui-linux      # 构建 Linux 桌面调试 bundle
 ```
 

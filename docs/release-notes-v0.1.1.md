@@ -4,11 +4,12 @@
 
 ## 安装
 
-- 产物：`zero-beat-gui-0.1.1-android-arm64.apk`
+- 产物（均采用测试调试密钥签名，可互相覆盖安装，非应用商店包）：
+  - `zero-beat-gui-0.1.1-android-arm64-release.apk`（**推荐日常测试**：AOT 编译、去除调试符号与 Vulkan 校验层，体积更小、运行更流畅）
+  - `zero-beat-gui-0.1.1-android-arm64-debug.apk`（调试版：含 Flutter 调试运行态，便于连接 DevTools 排查问题）
 - 架构：arm64-v8a
 - 最低系统：Android 7.0（API 24）
-- 签名：调试密钥，供侧载测试，不是应用商店包
-- 安装：把 APK 拷到手机后允许未知来源覆盖安装，或执行 `adb install -r zero-beat-gui-0.1.1-android-arm64.apk`
+- 安装：把 APK 拷到手机后允许未知来源覆盖安装，或执行 `adb install -r zero-beat-gui-0.1.1-android-arm64-release.apk`
 
 ## 本版修复
 

@@ -15,7 +15,7 @@ make gui-android
 
 `gui-linux` 先构建当前 Go `cmd/lib`，再由 Flutter CMake 将 `libzero.so` 安装进 bundle。Linux 托盘插件在新 Ayatana 上的弃用警告保持可见，仅该插件不将弃用警告当作编译错误。
 
-`gui-android` 使用 `scripts/build-apk.sh`：先校验固定 FFmpeg 7.1.1 源码并构建原生 `libzeroremux.so`，再以 NDK r28c/API 24 构建当前 Go 核心，最后构建 arm64 调试 APK。项目显式过滤插件 ABI，不依赖 Flutter target-platform 自动过滤。所有原生库必须通过 `scripts/check-apk.py` 的 AArch64、NEEDED 依赖闭包、ELF LOAD 16KB 与 zipalign 检查。
+`gui-android` 使用 `scripts/build-apk.sh`：先校验固定 FFmpeg 7.1.1 源码并构建原生 `libzeroremux.so`，再以 NDK r28c/API 24 构建当前 Go 核心，最后一次性构建并校验 arm64 `release` 与 `debug` 两个 APK（可通过 `ZERO_APK_MODES` 指定单个模式）。项目显式过滤插件 ABI，不依赖 Flutter target-platform 自动过滤。所有原生库必须通过 `scripts/check-apk.py` 的 AArch64、NEEDED 依赖闭包、ELF LOAD 16KB 与 zipalign 检查。推送 `v*` 标签到 `zero-beat-gui` 时，GitHub Actions（`.github/workflows/release-android.yml`）会自动构建并发布双包，并在配置了 `SYNC_SITE_TOKEN` 时触发主仓库同步子模块与重建官网。
 
 首次构建先按[原生组件说明](../native/remux/README.md)取得并验证源码。NDK、Flutter、Java、Gradle 配置只由 `tool/dev-env.sh` 的局部环境控制。Maven 初始化脚本保留 Plugin Portal、Google 和项目仓库，仅替换 Maven Central；`ZERO_BEAT_MAVEN_CENTRAL_MIRROR=''` 可关闭替换。
 

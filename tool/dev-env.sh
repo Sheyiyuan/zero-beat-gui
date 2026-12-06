@@ -10,7 +10,7 @@ elif [ -x "$HOME/develop/android-studio/jbr/bin/java" ]; then
 elif [ -n "${JAVA_HOME:-}" ]; then
     export JAVA_HOME
 fi
-export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+export ANDROID_NDK_HOME="${ZERO_ANDROID_NDK_HOME:-${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}}"
 export GRADLE_USER_HOME="${ZERO_GRADLE_USER_HOME:-$HOME/develop/zero-beat-gradle}"
 
 _zero_dev_prepend_path() {

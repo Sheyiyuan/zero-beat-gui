@@ -21,8 +21,39 @@ elif [[ -L "$init_link" ]] && [[ "$(basename -- "$(readlink -- "$init_link")")" 
 fi
 ln -sfn "$gui_dir/tool/dev-env-maven.init.gradle" "$init_link"
 cd "$gui_dir/app"
-flutter build apk --debug --target-platform android-arm64
+readelf_bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+zipalign_bin="${ZERO_ZIPALIGN:-$ANDROID_HOME/build-tools/36.0.0/zipalign}"
+if [[ ! -x "$zipalign_bin" ]]; then
+    zipalign_bin="$(ls -1 "$ANDROID_HOME"/build-tools/*/zipalign 2>/dev/null | sort -V | tail -n 1 || true)"
+fi
+if [[ ! -x "$zipalign_bin" ]]; then
+    echo "zipalign not found under $ANDROID_HOME/build-tools" >&2
+    exit 1
+fi
 
-python3 "$gui_dir/scripts/check-apk.py" "$gui_dir/app/build/app/outputs/flutter-apk/app-debug.apk" \
-  --readelf "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" \
-  --zipalign "$ANDROID_HOME/build-tools/36.0.0/zipalign"
+modes="${ZERO_APK_MODES:-release debug}"
+out_dir="${ZERO_APK_OUT_DIR:-}"
+apk_ver="${ZERO_APK_VERSION:-}"
+if [[ -n "$out_dir" ]]; then
+    mkdir -p "$out_dir"
+    if [[ -z "$apk_ver" ]]; then
+        apk_ver="$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/p' "$gui_dir/app/pubspec.yaml" | head -n 1)"
+    fi
+fi
+
+for mode in $modes; do
+    case "$mode" in
+        debug|release) ;;
+        *) echo "Unsupported APK mode: $mode (expected debug or release)" >&2; exit 1 ;;
+    esac
+    flutter build apk --"$mode" --target-platform android-arm64
+    apk_path="$gui_dir/app/build/app/outputs/flutter-apk/app-$mode.apk"
+    python3 "$gui_dir/scripts/check-apk.py" "$apk_path" \
+      --readelf "$readelf_bin" \
+      --zipalign "$zipalign_bin"
+    if [[ -n "$out_dir" ]]; then
+        name="zero-beat-gui-${apk_ver}-android-arm64-${mode}.apk"
+        cp "$apk_path" "$out_dir/$name"
+        (cd "$out_dir" && sha256sum "$name" > "$name.sha256")
+    fi
+done
