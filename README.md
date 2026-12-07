@@ -4,8 +4,8 @@
 
 界面采用 **Flutter** 构建，复用公开 Go `session` SDK 的曲库、搜索、登录、下载、跨设备同步与播放队列决策，音频输出由 Dart 侧的 `media_kit`（libmpv）驱动。
 
-> **发布状态**：Android **`v0.1.1` 测试补丁版**已发布（在 `v0.1.0` 基础上修复网易云歌词接口解析与移动端瞬态播放提示残留问题，详见 [v0.1.1 发布说明](docs/release-notes-v0.1.1.md) 与 [v0.1.0 发布说明](docs/release-notes-v0.1.0.md)）。
-> Linux / macOS / Windows 桌面安装包暂缓发布（Linux 桌面支持本地源码构建）；TUI / core `v0.8.0` 仍未发布，主仓库 `releases/latest` 继续指向 TUI `v0.7.0`。
+> **发布状态**：Android **`v0.1.2` 测试补丁版**修复网易云歌单加载。安装前请先同步或备份数据，旧版用户需卸载旧 APK 后重新安装。详见 [v0.1.2 发布说明](docs/release-notes-v0.1.2.md)。
+> Linux / macOS / Windows 桌面安装包暂缓发布（Linux 桌面支持本地源码构建）；TUI / core `v0.8.0` 仍未发布，主仓库 `releases/latest` 指向 TUI `v0.7.2`。
 
 ---
 
@@ -39,11 +39,11 @@
 
 当前测试版提供 `arm64-v8a` 调试签名 APK，要求 **Android 7.0（API 24）及以上**：
 
-1. 从 Release 页面下载 `zero-beat-gui-0.1.1-android-arm64-release.apk`（推荐日常测试，体积更小更流畅；如需连接 Flutter DevTools 排障可下载 `-debug.apk`）。
-2. 在手机上直接打开 APK 并允许「安装未知来源应用」，或通过 USB 使用 `adb` 覆盖安装：
+1. 从 Release 页面下载 `zero-beat-gui-0.1.2-android-arm64-release.apk`（推荐日常测试，体积更小更流畅；如需连接 Flutter DevTools 排障可下载 `-debug.apk`）。
+2. 从 v0.1.1 升级时，先同步或备份数据，再卸载旧版。随后在手机上打开 APK 并允许「安装未知来源应用」，也可通过 USB 使用 `adb` 安装。
 
 ```bash
-adb install -r zero-beat-gui-0.1.1-android-arm64-release.apk
+adb install zero-beat-gui-0.1.2-android-arm64-release.apk
 ```
 
 > 调试密钥签名仅供侧载测试，覆盖安装时请保留同一签名渠道。当前验收进度与已知边界见 [完整功能验收](docs/17-full-gui-parity.md) 与 [Android 设备验收](docs/18-android-device-validation.md)。
@@ -68,7 +68,7 @@ make gui-linux      # 构建 Linux 桌面调试 bundle
 
 | 平台 | 优先级 | 当前状态 | 说明 |
 | --- | --- | --- | --- |
-| Android | P0 | **测试版已发布（v0.1.1）** | 触屏曲库与播放、后台播放、媒体通知/锁屏、跨设备同步 |
+| Android | P0 | **测试版已发布（v0.1.2）** | 触屏曲库与播放、后台播放、媒体通知/锁屏、跨设备同步 |
 | Linux 桌面 | P1 | 支持本地构建，暂缓发包 | 与 TUI 共用数据、同一把实例锁、托盘/小窗继续播放、MPRIS |
 | macOS | P1 | 规划与适配中，暂缓发包 | 与 TUI 共用 `~/Library/Application Support/zero-beat`、非沙盒、DMG 公证（[11-macos](docs/11-macos.md)） |
 | Windows | P7 候选 | 排在 v0.1 之后 | GUI 可适配；需要 Windows 构建环境（[10-windows](docs/10-windows.md)） |
@@ -143,6 +143,7 @@ TUI（zero） ── 同一把 instance.lock ── GUI（Flutter）
 
 | 文档 | 内容 |
 | --- | --- |
+| [v0.1.2 发布说明](docs/release-notes-v0.1.2.md) | 修复网易云歌单加载，包含新签名安装说明 |
 | [v0.1.1 发布说明](docs/release-notes-v0.1.1.md) | Android arm64 测试补丁版的修复内容、安装范围与对应源码 |
 | [v0.1.0 发布说明](docs/release-notes-v0.1.0.md) | Android arm64 首个测试包的安装范围、未包含内容和对应源码 |
 | [00-overview](docs/00-overview.md) | 目标、非目标、术语、兼容承诺、设计原则 |

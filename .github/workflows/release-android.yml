@@ -53,6 +53,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Sheyiyuan/zero-beat-core
+          ref: 8c506e49b706381b5317a1127c061fa390661d41
           path: zero-beat-core
           fetch-depth: 1
 
@@ -125,6 +126,18 @@ jobs:
         run: |
           ./zero-beat-gui/scripts/build-apk.sh
           ls -lh dist/
+
+      - name: Verify APK signatures and checksums
+        working-directory: dist
+        shell: bash
+        run: |
+          sha256sum --check ./*.sha256
+          apksigner="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
+          for apk in ./*.apk; do
+            "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/$(basename "$apk").certs"
+          done
+          grep -h '^Signer #1 certificate SHA-256 digest:' "$RUNNER_TEMP"/*.apk.certs | sort -u > "$RUNNER_TEMP/signer-digests"
+          test "$(wc -l < "$RUNNER_TEMP/signer-digests")" -eq 1
 
       - name: Publish GitHub Release
         env:
