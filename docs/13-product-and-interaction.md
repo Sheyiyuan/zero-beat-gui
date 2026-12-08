@@ -1,6 +1,6 @@
 # GUI 产品与交互规格
 
-本页把现有功能和 SVG 预览转成可实施的页面规格。当前为设计与开发约定，不代表 Flutter 页面已经实现；实际工具链见[开发环境](12-development-environment.md)，开发依赖与验收见[实施计划](14-implementation-plan.md)。GUI 完成后再与 TUI / core 0.8.0 联合发布。
+本页记录 GUI 页面规格与交互约定。查看实际工具链、开发依赖和验证进度，可查阅对应文档。 [开发环境](12-development-environment.md) [实施计划](14-implementation-plan.md) [完整功能验收](17-full-gui-parity.md)
 
 ## 产品范围
 

@@ -4,7 +4,7 @@
 
 这些是设计阶段的工作量区间，不是发布日期承诺。先完成 P0 的最小边界与 P1 原型，再按实测结果重估；本页是实施估算的唯一汇总，选型文档不另列竞争口径。
 
-**当前发布安排（2026-12-01）：Android GUI v0.1.0 作为测试版单独发布，桌面安装包暂缓。TUI / core v0.8.0 仍未发布，等待桌面 GUI 与联合验收后再发。** 评论、相关推荐、用户／歌手主页和网易云播客电台已经接入 GUI；不能把 TUI 验证或这次手机测试包记作全部功能验收完成。
+Android GUI v0.1.x 提供独立测试包，桌面安装包暂缓。TUI 由集成仓库独立发布。GUI 已接入评论、相关推荐、用户／歌手主页和网易云播客电台，各平台验收结果见[完整功能验收](17-full-gui-parity.md)。 [GUI 测试版](https://github.com/Sheyiyuan/zero-beat-gui/releases) [TUI 稳定版](https://github.com/Sheyiyuan/zero-beat/releases/latest)
 
 本轮完成项与后续 D0–D5 清单见[实施拆分](14-implementation-plan.md)，本机真实构建结果和未通过项见[环境记录](12-development-environment.md)。类型契约检查通过、Linux 模板构建通过；Android APK 待复验，P0/P1 整体尚未验收。
 
@@ -106,7 +106,7 @@
 - macOS：`libzero.dylib` 嵌入/签名/公证/DMG；非沙盒数据共享；菜单栏、关窗隐藏、Dock 恢复、audio_service Now Playing；
 - Android AAB；
 - 文档、关于页、AGPL 源码链接；
-- Android GUI 已发布 v0.1.0 测试包；桌面安装包与 TUI / core v0.8.0 仍等待联合验收，此前不单独发布 TUI / core 0.8.0。
+- Android GUI 已提供 v0.1.x 测试包，桌面安装包在对应平台验收后发布。
 
 **Exit**：Android / Linux / macOS 三端安装包可分发；无 P0 级崩溃；同步与播放的核心路径有回归脚本。
 
@@ -134,7 +134,7 @@
 
 ## TUI 前置工作与后续边界
 
-物理拆分已采纳，统一模块为 zero-beat-core、zero-beat-tui、zero-beat-gui。生产同步及本轮评论／推荐／主页／节目接口已在 TUI 接入，GUI 共用实现。完整 Session、Android 下载处理器和 GUI 独立打包仍按本路线图推进；发布时机与 TUI / core 0.8.0 对齐。音频和 cmd 不额外拆 module。
+物理拆分采用 zero-beat-core、zero-beat-tui、zero-beat-gui 三个模块。TUI 与 GUI 共用同步及评论、推荐、主页与节目接口。GUI 的平台适配与安装包验收按本路线图推进。
 
 ## 总估算
 

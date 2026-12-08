@@ -1,6 +1,6 @@
 # 构建与发布
 
-Android arm64 测试包已以 GUI `v0.1.1` 预发布（继 `v0.1.0` 后的首个测试补丁包，仅 Android arm64），桌面安装包暂缓。core／TUI 0.8.0 继续不发布。不要在主仓库打 `v0.1.*`：`v*` 标签会走 TUI 的 GoReleaser，非预发布还会替换 `releases/latest`。本页前半是当前可执行入口，macOS／Windows 部分保留后续平台约定。
+Android arm64 测试包从 GUI 仓库独立发布，桌面安装包暂缓。集成仓库的 `v*` 标签触发 TUI 的 GoReleaser，正式版更新集成仓库的 `releases/latest`。本页前半是当前可执行入口，macOS／Windows 部分保留后续平台约定。 [GUI 测试版](https://github.com/Sheyiyuan/zero-beat-gui/releases)
 
 ## 当前构建入口
 
@@ -31,7 +31,7 @@ make gui-android
 
 ## 模块与入口
 
-`zero-beat-core`、`zero-beat-tui`、`zero-beat-gui` 独立 module，由集成仓库 `go.work` 联调。GUI 只依赖公开 Session／业务包，不 import TUI internal。未发布 core 0.8.0 时，独立验证通过 `scripts/check-modules.py` 的临时本地代理进行，不能临时发布版本以满足构建。
+`zero-beat-core`、`zero-beat-tui`、`zero-beat-gui` 是独立 Go 模块，由集成仓库 `go.work` 联调。GUI 使用公开 Session 和业务包。从集成仓库运行 `make check-modules`，通过临时本地代理独立验证工作区里的组件源码。
 
 c-shared 导出 `ZeroStart`、`ZeroStop`、`ZeroFree`。Dart 在工作 isolate 启动核心，复制结果并释放 C 内存；只有成功启动的运行时拥有关闭权。凭据只在内存，重新连接不重复启动核心，失败按逆序释放资源。
 
@@ -130,7 +130,7 @@ xcrun stapler staple zero-beat.dmg
 - `repo`：同步仓库版本，必须与 zero-beat 的 `meta.v` 对齐；
 - 升级 zero-beat 依赖时，跑「同一仓库双端同步」集成测试。
 
-首轮联合发布须完成 GUI 路线图的发布验收，并补跑 TUI 评论／推荐／主页／节目、桌面共享数据、默认关闭登录态同步及 v2/v3 仓库的双端回归。通过后再按 core → TUI → 集成仓库应用标签的依赖顺序发布，并同时提供 GUI 安装包；GUI Release 保持非 latest，避免抢占现有 TUI 安装脚本入口。
+GUI 安装包按各平台的验收进度发布。桌面 GUI 发布前，验收评论、推荐、主页、节目播放、桌面共享数据与 v2/v3 同步仓库的双端回归。TUI 和依赖模块遵循集成仓库的发布流程。 [TUI 发布说明](https://github.com/Sheyiyuan/zero-beat/blob/main/docs/monorepo-and-sync.md)
 
 ## 发布物
 

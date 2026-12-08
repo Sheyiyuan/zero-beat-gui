@@ -5,7 +5,7 @@
 界面采用 **Flutter** 构建，复用公开 Go `session` SDK 的曲库、搜索、登录、下载、跨设备同步与播放队列决策，音频输出由 Dart 侧的 `media_kit`（libmpv）驱动。
 
 > **发布状态**：Android **`v0.1.2` 测试补丁版**修复网易云歌单加载。安装前请先同步或备份数据，旧版用户需卸载旧 APK 后重新安装。详见 [v0.1.2 发布说明](docs/release-notes-v0.1.2.md)。
-> Linux / macOS / Windows 桌面安装包暂缓发布（Linux 桌面支持本地源码构建）；TUI / core `v0.8.0` 仍未发布，主仓库 `releases/latest` 指向 TUI `v0.7.2`。
+> 桌面 GUI 安装包暂缓，Linux 桌面支持本地源码构建。TUI 由集成仓库独立发布。 [TUI 稳定版](https://github.com/Sheyiyuan/zero-beat/releases/latest)
 
 ---
 
@@ -160,7 +160,7 @@ TUI（zero） ── 同一把 instance.lock ── GUI（Flutter）
 | [11-macos](docs/11-macos.md) | macOS P1：非沙盒、audio_service、公证、DMG、CI |
 | [12-development-environment](docs/12-development-environment.md) | 本机 Flutter、Android SDK、JDK 配置与实测结果 |
 | [13-product-and-interaction](docs/13-product-and-interaction.md) | 桌面／移动端两套交互、页面、状态与常用快捷键 |
-| [14-implementation-plan](docs/14-implementation-plan.md) | D0–D5 实施清单、依赖关系与联合发布门槛 |
+| [14-implementation-plan](docs/14-implementation-plan.md) | D0–D5 实施清单、依赖关系与 GUI 发布验收 |
 | [17-full-gui-parity](docs/17-full-gui-parity.md) | 本轮功能矩阵、自动检查和设备验收状态 |
 | [18-android-device-validation](docs/18-android-device-validation.md) | Android 16 扫描／出声／歌词验收、后台连接与 SAF 修复、设备待验证项目 |
 | [15-design-preview](docs/15-design-preview.md) | 十三张 SVG 画板、四套配色与预览入口 |

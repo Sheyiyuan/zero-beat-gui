@@ -11,7 +11,7 @@ zero-beat 是一个 Go 写的 B 站 + 网易云终端播放器，已经有完整
 
 GUI 的目标不是替代 TUI，而是让同一份数据在手机和桌面图形环境里可用。Android + Linux + macOS 是 v0.1；Windows 作为 P7 候选（见 [10-windows](10-windows.md)）。
 
-当前 Android GUI 已发布 v0.1.1 测试补丁包（在 v0.1.0 基础上修复网易云歌词解析与移动端瞬态播放提示残留），桌面安装包暂缓。TUI / core 的 0.8.0 仍未发布，等待桌面 GUI 与联合验收。评论、相关推荐、主页与播客电台已在共享核心、TUI 和 GUI 接入。
+Android GUI v0.1.x 提供独立的 arm64 测试包，桌面安装包暂缓。TUI 由集成仓库独立发布。评论、相关推荐、主页与播客电台已在共享核心、TUI 和 GUI 接入。 [GUI 测试版](https://github.com/Sheyiyuan/zero-beat-gui/releases) [TUI 稳定版](https://github.com/Sheyiyuan/zero-beat/releases/latest)
 
 ## 目标用户与场景
 
