@@ -4,7 +4,7 @@ go 1.26.10
 
 require (
 	github.com/godbus/dbus/v5 v5.1.0
-	github.com/sheyiyuan/zero-beat-core v0.8.0
+	github.com/sheyiyuan/zero-beat-core v0.8.1
 )
 
 require (
