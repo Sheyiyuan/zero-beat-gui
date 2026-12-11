@@ -18,15 +18,19 @@ import 'native_start.dart';
 class StartedCore {
   StartedCore({
     required this.api,
-    required this.host,
+    this.host,
     required this.policy,
     required this.platform,
+    this.capabilities = const ['clip', 'loudnorm'],
   });
 
   final CoreApi api;
-  final PlaybackHost host;
+
+  /// 仅 Android 进程内播放路径持有本地音频宿主；Linux 桌面端直连 `zero daemon`，此处为 null。
+  final PlaybackHost? host;
   final InterruptionPolicy policy;
   final String platform;
+  final List<String> capabilities;
 }
 
 /// Process-wide core startup. A second activity reuses the same future.
@@ -55,13 +59,19 @@ class CoreRuntime {
 
   Future<StartedCore> _reconnect() async {
     final previous = _started;
+    if (previous == null) return _start();
+    if (previous.platform == 'linux') {
+      await previous.api.close();
+      return _startLinuxDaemon(policy: previous.policy);
+    }
     final native = _native;
-    if (previous == null || native == null) return _start();
+    final host = previous.host;
+    if (native == null || host == null) return _start();
     await previous.api.close();
-    await previous.host.reset();
-    final api = await native.connect(host: previous.host);
-    previous.host.onEvent = (event) => _forwardEngine(api, event);
-    previous.host.onFocusDenied = () {
+    await host.reset();
+    final api = await native.connect(host: host);
+    host.onEvent = (event) => _forwardEngine(api, event);
+    host.onFocusDenied = () {
       unawaited(api.pause().catchError((Object _) {}));
     };
     try {
@@ -74,9 +84,10 @@ class CoreRuntime {
     }
     return _started = StartedCore(
       api: api,
-      host: previous.host,
+      host: host,
       policy: previous.policy,
       platform: previous.platform,
+      capabilities: List<String>.unmodifiable(host.capabilities),
     );
   }
 
@@ -109,7 +120,7 @@ class CoreRuntime {
         await started?.api.close();
       },
       () async {
-        await started?.host.close();
+        await started?.host?.close();
       },
       () async {
         await _focus?.close();
@@ -136,18 +147,47 @@ class CoreRuntime {
 
   Future<StartedCore> _start() async {
     final android = !kIsWeb && Platform.isAndroid;
-    final platform = android ? 'android' : 'linux';
+    if (!android) {
+      // Linux 桌面端在 v1 中彻底移除 media_kit 音频宿主与进程内 Go 核心，
+      // 改为直连后台常驻的 `zero daemon` Unix socket（未在线时自动拉起）。
+      return _startLinuxDaemon();
+    }
+    return _startAndroidNative();
+  }
+
+  Future<StartedCore> _startLinuxDaemon({InterruptionPolicy? policy}) async {
+    DaemonClient? api;
+    try {
+      api = await DaemonClient.connect();
+      if (_closing != null) throw StateError('核心正在关闭');
+      final caps =
+          api.helloResult?.capabilities ?? const <String>['clip', 'loudnorm'];
+      return _started = StartedCore(
+        api: api,
+        host: null,
+        policy: policy ?? InterruptionPolicy(),
+        platform: 'linux',
+        capabilities: List<String>.unmodifiable(caps),
+      );
+    } catch (_) {
+      try {
+        await api?.close();
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
+  Future<StartedCore> _startAndroidNative() async {
+    const platform = 'android';
     final host = PlaybackHost(createPlayer: MediaKitEnginePlayer.create);
     RpcClient? api;
     try {
       await host.prepare();
-      final dataDir = android
-          ? (await getApplicationSupportDirectory()).path
-          : '';
+      final dataDir = (await getApplicationSupportDirectory()).path;
       _native = await NativeCore.start(
         platform: platform,
         dataDir: dataDir,
-        lock: !android,
+        lock: false,
         startNative: startZeroOffUiIsolate,
         stopNative: stopZeroOffUiIsolate,
       );
@@ -158,35 +198,33 @@ class CoreRuntime {
         unawaited(connected.pause().catchError((Object _) {}));
       };
       final policy = InterruptionPolicy();
-      if (android) {
-        // One startup-only write, not a rebuild listener. Android's
-        // STREAM_MUSIC is the final volume stage, so the core/mpv volume must
-        // be 1.0; otherwise the phone slider would still be scaled by the old
-        // persisted 0.55 (or similar). The setting is local-only and sync's
-        // snapshot excludes settings. Desktop never enters this branch.
-        await alignAndroidCoreVolume(api);
-        final session = await AudioSession.instance;
-        final focus = _focus = AudioFocusCoordinator(
-          (active) => session.setActive(active),
+      // One startup-only write, not a rebuild listener. Android's
+      // STREAM_MUSIC is the final volume stage, so the core/mpv volume must
+      // be 1.0; otherwise the phone slider would still be scaled by the old
+      // persisted 0.55 (or similar). The setting is local-only and sync's
+      // snapshot excludes settings. Desktop never enters this branch.
+      await alignAndroidCoreVolume(api);
+      final session = await AudioSession.instance;
+      final focus = _focus = AudioFocusCoordinator(
+        (active) => session.setActive(active),
+      );
+      policy.onUserTransport = () {
+        focus.interrupted = false;
+      };
+      host.acquireFocus = focus.acquire;
+      host.releaseFocus = focus.release;
+      host.abandonFocus = focus.close;
+      if (_audio == null) {
+        _audio = await startAndroidAudio(
+          api: api,
+          policy: policy,
+          focus: focus,
         );
-        policy.onUserTransport = () {
-          focus.interrupted = false;
-        };
-        host.acquireFocus = focus.acquire;
-        host.releaseFocus = focus.release;
-        host.abandonFocus = focus.close;
-        if (_audio == null) {
-          _audio = await startAndroidAudio(
-            api: api,
-            policy: policy,
-            focus: focus,
-          );
-        } else {
-          _audio!.policy = policy;
-          _audio!.focus = focus;
-          await _audio!.bindSession(session);
-          await _audio!.rebind(api);
-        }
+      } else {
+        _audio!.policy = policy;
+        _audio!.focus = focus;
+        await _audio!.bindSession(session);
+        await _audio!.rebind(api);
       }
       if (_closing != null) throw StateError('核心正在关闭');
       return _started = StartedCore(
@@ -194,6 +232,7 @@ class CoreRuntime {
         host: host,
         policy: policy,
         platform: platform,
+        capabilities: List<String>.unmodifiable(host.capabilities),
       );
     } catch (_) {
       final native = _native;

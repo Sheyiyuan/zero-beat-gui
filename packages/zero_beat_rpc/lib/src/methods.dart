@@ -1,7 +1,14 @@
 /// Stable method names and error codes. Keep aligned with rpc/codes.go.
 abstract final class RpcMethod {
   static const hello = 'core.hello';
+  static const coreInfo = 'core.info';
+  static const coreShutdown = 'core.shutdown';
+  static const coreShuttingDown = 'core.shutting_down';
   static const cancel = 'core.cancel';
+  static const eventsRead = 'events.read';
+  static const eventsSubscribe = 'events.subscribe';
+  static const eventsBatch = 'events.batch';
+  static const uiActivate = 'ui.activate';
   static const playlists = 'library.playlists';
   static const songs = 'library.songs';
   static const search = 'search.query';
@@ -22,6 +29,7 @@ abstract final class RpcMethod {
   static const queueMove = 'player.queue_move';
   static const queueClear = 'player.queue_clear';
   static const playerState = 'player.state';
+  static const playerQueue = 'player.queue';
   static const playerPosition = 'player.position';
   static const quit = 'app.quit';
   static const engineLoad = 'engine.load';

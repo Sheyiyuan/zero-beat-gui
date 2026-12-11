@@ -1,12 +1,15 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:zero_beat_rpc/zero_beat_rpc.dart';
 
 import '../app/layout.dart';
 import '../app/providers.dart';
 import '../app/zero_beat_app.dart';
+import '../features/settings_page.dart';
 import '../platform/desktop_window.dart';
 import 'bootstrap.dart';
 import 'developer_log.dart';
@@ -24,6 +27,11 @@ class CoreStartup extends StatefulWidget {
 
 class _CoreStartupState extends State<CoreStartup> {
   StartedCore? _started;
+  StreamSubscription<void>? _uiActivateSub;
+  StreamSubscription<CoreDisconnectEvent>? _coreDisconnectSub;
+  StreamSubscription<bool>? _connectionSub;
+  CoreDisconnectEvent? _disconnectEvent;
+  bool _quitting = false;
   Object? _error;
   bool _splash = true;
   bool _intro = true;
@@ -35,18 +43,105 @@ class _CoreStartupState extends State<CoreStartup> {
     _track(_start());
   }
 
+  @override
+  void dispose() {
+    unawaited(_uiActivateSub?.cancel());
+    unawaited(_coreDisconnectSub?.cancel());
+    unawaited(_connectionSub?.cancel());
+    super.dispose();
+  }
+
   void _track(Future<StartedCore> future) {
     final attempt = ++_attempt;
     future.then(
       (started) {
         if (mounted && attempt == _attempt) {
-          setState(() => _started = started);
+          _bindCoreLifecycle(started);
+          setState(() {
+            _started = started;
+            _disconnectEvent = null;
+          });
         }
       },
       onError: (Object error) {
         if (mounted && attempt == _attempt) setState(() => _error = error);
       },
     );
+  }
+
+  void _bindCoreLifecycle(StartedCore started) {
+    unawaited(_uiActivateSub?.cancel());
+    unawaited(_coreDisconnectSub?.cancel());
+    unawaited(_connectionSub?.cancel());
+
+    _uiActivateSub = started.api.uiActivations.listen((_) {
+      if (DesktopWindow.installed) {
+        unawaited(DesktopWindow.instance.activate());
+      }
+    });
+
+    _connectionSub = started.api.connections.listen((connected) {
+      if (connected &&
+          mounted &&
+          identical(_started, started) &&
+          _disconnectEvent != null) {
+        setState(() => _disconnectEvent = null);
+      }
+    });
+
+    _coreDisconnectSub = started.api.coreDisconnections.listen((event) {
+      unawaited(_handleCoreDisconnect(started, event));
+    });
+  }
+
+  Future<void> _handleCoreDisconnect(
+    StartedCore started,
+    CoreDisconnectEvent event,
+  ) async {
+    final policy = await _readOnCoreDisconnectPolicy(started.api);
+    final shouldQuit =
+        policy == 'quit' || (policy == 'smart' && event.graceful);
+    if (shouldQuit) {
+      DeveloperLog.instance.info(
+        '核心断开',
+        '按策略 ($policy) 跟随关闭窗口（graceful=${event.graceful}, reason=${event.reason}）',
+      );
+      await _quitWindow();
+      return;
+    }
+    DeveloperLog.instance.warning(
+      '核心断开',
+      '核心连接已断开（graceful=${event.graceful}, reason=${event.reason}），冻结界面等待处理',
+    );
+    if (mounted && identical(_started, started)) {
+      setState(() => _disconnectEvent = event);
+    }
+  }
+
+  Future<String> _readOnCoreDisconnectPolicy(CoreApi api) async {
+    if (api is CoreFeatureTransport) {
+      try {
+        final raw = await api.featureCall('settings.gui.get', const {});
+        return normalizeOnCoreDisconnect(
+          raw['on_core_disconnect']?.toString(),
+        );
+      } catch (_) {}
+    }
+    return defaultOnCoreDisconnect;
+  }
+
+  Future<void> _quitWindow() async {
+    if (_quitting) return;
+    _quitting = true;
+    if (DesktopWindow.installed) {
+      try {
+        await DesktopWindow.instance.dispose();
+      } catch (_) {}
+    }
+    try {
+      await CoreRuntime.instance.close();
+    } catch (_) {}
+    exit(0);
   }
 
   Future<StartedCore> _start() async {
@@ -78,6 +173,7 @@ class _CoreStartupState extends State<CoreStartup> {
   void _retry() {
     setState(() {
       _started = null;
+      _disconnectEvent = null;
       _error = null;
       _splash = true;
       _intro = false;
@@ -122,17 +218,14 @@ class _CoreStartupState extends State<CoreStartup> {
       key: ObjectKey(started.api),
       overrides: [
         coreApiProvider.overrideWithValue(started.api),
+        coreDisconnectEventProvider.overrideWithValue(_disconnectEvent),
         reconnectActionProvider.overrideWithValue(_retry),
-        quitActionProvider.overrideWithValue(() async {
-          if (DesktopWindow.installed) await DesktopWindow.instance.dispose();
-          await CoreRuntime.instance.close();
-          exit(0);
-        }),
+        quitActionProvider.overrideWithValue(_quitWindow),
         playbackHostProvider.overrideWithValue(started.host),
         interruptionPolicyProvider.overrideWithValue(started.policy),
         platformLabelProvider.overrideWithValue(started.platform),
         engineCapabilitiesProvider.overrideWithValue(
-          List<String>.unmodifiable(started.host.capabilities),
+          List<String>.unmodifiable(started.capabilities),
         ),
       ],
       child: ZeroBeatApp(

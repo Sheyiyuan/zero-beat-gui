@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -75,12 +77,47 @@ class SeekBar extends StatefulWidget {
 }
 
 class _SeekBarState extends State<SeekBar> {
+  static const _seekSettleTimeout = Duration(milliseconds: 600);
+  static const _seekSettleToleranceMs = 1500;
+
   double? _drag;
+  double? _pendingSeek;
+  Timer? _pendingTimer;
+
+  @override
+  void didUpdateWidget(covariant SeekBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_drag != null) {
+      // 拖拽期间完全锁定本地滑块值，不被外部 playback.seeked / 位置事件抢走。
+      return;
+    }
+    final pending = _pendingSeek;
+    if (pending != null) {
+      final trackChanged = widget.durationMs != oldWidget.durationMs;
+      final settled =
+          (widget.positionMs - pending).abs() <= _seekSettleToleranceMs;
+      if (trackChanged || settled) {
+        _clearPendingSeek();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _pendingTimer?.cancel();
+    super.dispose();
+  }
+
+  void _clearPendingSeek() {
+    _pendingTimer?.cancel();
+    _pendingTimer = null;
+    _pendingSeek = null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final duration = widget.durationMs <= 0 ? 1 : widget.durationMs;
-    final shown = (_drag ?? widget.positionMs.toDouble()).clamp(
+    final shown = (_drag ?? _pendingSeek ?? widget.positionMs.toDouble()).clamp(
       0,
       duration.toDouble(),
     );
@@ -96,14 +133,29 @@ class _SeekBarState extends State<SeekBar> {
       value: shown.toDouble(),
       max: duration.toDouble(),
       label: formatClock(shown.round()),
+      onChangeStart: widget.durationMs <= 0
+          ? null
+          : (value) {
+              _clearPendingSeek();
+              setState(() => _drag = value);
+            },
       onChanged: widget.durationMs <= 0
           ? null
           : (value) => setState(() => _drag = value),
       onChangeEnd: widget.durationMs <= 0
           ? null
           : (value) {
-              setState(() => _drag = null);
-              widget.onSeek(value.round());
+              final target = value.round();
+              _pendingTimer?.cancel();
+              setState(() {
+                _drag = null;
+                _pendingSeek = target.toDouble();
+              });
+              _pendingTimer = Timer(_seekSettleTimeout, () {
+                if (!mounted) return;
+                setState(() => _pendingSeek = null);
+              });
+              widget.onSeek(target);
             },
     );
     final elapsed = Text(formatClock(shown.round()), style: labelStyle);

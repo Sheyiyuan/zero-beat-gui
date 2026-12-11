@@ -20,11 +20,25 @@ GUISettings defaultGUISettings() => GUISettings(
   theme: 'system',
   palette: 'zero-red',
   accent: '',
-  closeAction: 'background',
+  closeAction: 'quit',
   shortcuts: {},
   window: '',
   haptics: true,
 );
+
+const defaultOnCoreDisconnect = 'smart';
+
+String normalizeOnCoreDisconnect(String? raw) => switch (raw) {
+  'prompt' => 'prompt',
+  'quit' => 'quit',
+  _ => defaultOnCoreDisconnect,
+};
+
+String _normalizeCloseAction(String raw) => switch (raw) {
+  'hide' || 'background' => 'hide',
+  'mini' => 'mini',
+  _ => 'quit',
+};
 
 class GUISettingsController extends Notifier<GUISettings> {
   Future<void> _writes = Future.value();
@@ -50,8 +64,6 @@ class GUISettingsController extends Notifier<GUISettings> {
     if (DesktopWindow.installed) {
       final window = DesktopWindow.instance;
       window.quit = ref.read(quitActionProvider);
-      window.toggle = () => ref.read(transportProvider).toggle();
-      window.next = () => ref.read(transportProvider).next();
       window.save = (value) => update(window: value);
     }
     return defaultGUISettings();
@@ -103,12 +115,73 @@ final guiSettingsProvider =
       GUISettingsController.new,
     );
 
+class OnCoreDisconnectController extends Notifier<String> {
+  Future<void> _writes = Future.value();
+  bool _alive = true;
+  bool _touched = false;
+
+  @override
+  String build() {
+    final api = ref.watch(coreApiProvider);
+    _alive = true;
+    _touched = false;
+    ref.onDispose(() => _alive = false);
+    if (api is CoreFeatureTransport) {
+      _writes = Future<void>(() async {
+        try {
+          final raw = await api.featureCall('settings.gui.get', const {});
+          if (!_alive || _touched) return;
+          state = normalizeOnCoreDisconnect(
+            raw['on_core_disconnect']?.toString(),
+          );
+        } catch (_) {}
+      });
+    }
+    return defaultOnCoreDisconnect;
+  }
+
+  Future<void> update(String value) {
+    final normalized = normalizeOnCoreDisconnect(value);
+    _touched = true;
+    final completer = Completer<void>();
+    _writes = _writes.catchError((Object _) {}).then((_) async {
+      if (!_alive) {
+        completer.complete();
+        return;
+      }
+      final api = ref.read(coreApiProvider);
+      try {
+        if (api is CoreFeatureTransport) {
+          final payload = <String, Object?>{
+            ...ref.read(guiSettingsProvider).toJson(),
+            'on_core_disconnect': normalized,
+          };
+          await api.featureCall('settings.gui.set', {'settings': payload});
+        }
+        if (_alive) {
+          state = normalized;
+        }
+        completer.complete();
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    });
+    return completer.future;
+  }
+}
+
+final onCoreDisconnectProvider =
+    NotifierProvider<OnCoreDisconnectController, String>(
+      OnCoreDisconnectController.new,
+    );
+
 class SettingsBody extends ConsumerWidget {
   const SettingsBody({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final gui = ref.watch(guiSettingsProvider);
     final controller = ref.read(guiSettingsProvider.notifier);
+    final onCoreDisconnect = ref.watch(onCoreDisconnectProvider);
     final snapshot = ref.watch(playerProvider).snapshot;
     final loudnormSupported = ref
         .watch(engineCapabilitiesProvider)
@@ -281,19 +354,52 @@ class SettingsBody extends ConsumerWidget {
                   ListTile(
                     title: const Text('关闭窗口时'),
                     trailing: DropdownButton<String>(
-                      value: gui.closeAction,
+                      value: _normalizeCloseAction(gui.closeAction),
                       items: const [
                         DropdownMenuItem(
-                          value: 'background',
-                          child: Text('后台播放'),
+                          value: 'quit',
+                          child: Text('退出窗口（后台继续播放）'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'hide',
+                          child: Text('隐藏窗口（托盘唤起）'),
                         ),
                         DropdownMenuItem(value: 'mini', child: Text('迷你播放器')),
-                        DropdownMenuItem(value: 'quit', child: Text('退出')),
                       ],
                       onChanged: (v) => perform(
                         context,
                         () => controller.update(closeAction: v),
                       ),
+                    ),
+                  ),
+                  ListTile(
+                    title: const Text('核心断开时'),
+                    trailing: DropdownButton<String>(
+                      key: const Key('on-core-disconnect-dropdown'),
+                      value: normalizeOnCoreDisconnect(onCoreDisconnect),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'smart',
+                          child: Text('智能（主动退出时跟随关闭）'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'prompt',
+                          child: Text('总是冻结并提示'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'quit',
+                          child: Text('直接关闭窗口'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v == null) return;
+                        perform(
+                          context,
+                          () => ref
+                              .read(onCoreDisconnectProvider.notifier)
+                              .update(v),
+                        );
+                      },
                     ),
                   ),
                   ListTile(

@@ -188,6 +188,8 @@ class RpcClient implements CoreApi, CoreFeatureTransport {
       StreamController<PlaybackClock>.broadcast();
   final StreamController<String> _notices =
       StreamController<String>.broadcast();
+  final StreamController<void> _uiActivations =
+      StreamController<void>.broadcast();
   final List<int> _buffer = [];
   final _connections = StreamController<bool>.broadcast();
   HelloResult? _helloResult;
@@ -222,6 +224,15 @@ class RpcClient implements CoreApi, CoreFeatureTransport {
 
   @override
   Stream<String> get notices => _notices.stream;
+
+  @override
+  Stream<void> get uiActivations => _uiActivations.stream;
+
+  @override
+  Stream<CoreDisconnectEvent> get coreDisconnections => const Stream.empty();
+
+  @override
+  Future<void> reconnectCore() async {}
 
   @override
   Future<HelloResult> hello({
@@ -645,6 +656,10 @@ class RpcClient implements CoreApi, CoreFeatureTransport {
       if (!_changes.isClosed) _changes.add(method);
       return;
     }
+    if (method == RpcMethod.uiActivate) {
+      if (!_uiActivations.isClosed) _uiActivations.add(null);
+      return;
+    }
     if (method == RpcMethod.notice) {
       try {
         final text =
@@ -759,5 +774,6 @@ class RpcClient implements CoreApi, CoreFeatureTransport {
     if (!_states.isClosed) await _states.close();
     if (!_positions.isClosed) await _positions.close();
     if (!_notices.isClosed) await _notices.close();
+    if (!_uiActivations.isClosed) await _uiActivations.close();
   }
 }

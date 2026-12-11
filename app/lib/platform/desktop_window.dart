@@ -1,31 +1,29 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:screen_retriever/screen_retriever.dart';
-import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 import 'desktop_mode.dart';
 
-/// The native window and tray outlive socket connections and page navigation.
-class DesktopWindow with WindowListener, TrayListener {
+/// Desktop window lifecycle manager.
+///
+/// 在 Zero v1 中，Linux 系统托盘已由后台 `zero daemon` 通过纯 D-Bus SNI 接管；
+/// GUI 不再维护本地托盘，默认关窗即退出前端进程（后台继续播放），设为隐藏时保留
+/// 连接并在收到 `ui.activate` 事件时通过 [activate] 显示并聚焦窗口。
+class DesktopWindow with WindowListener {
   static final instance = DesktopWindow._();
   DesktopWindow._();
   static bool get installed => instance._installed;
   bool _installed = false;
-  bool _tray = false;
   bool _switching = false;
   bool _maximized = false;
   Rect _normal = const Rect.fromLTWH(80, 80, 1280, 800);
   Rect _mini = const Rect.fromLTWH(80, 80, 420, 200);
   Timer? _debounce;
-  String closeAction = 'background';
+  String closeAction = 'quit';
   Future<void> Function()? quit;
-  Future<void> Function()? toggle;
-  Future<void> Function()? next;
   Future<void> Function(String)? save;
-  static const _channel = MethodChannel('zero_beat/desktop');
 
   static Future<void> install() => instance._install();
   Future<void> _install() async {
@@ -37,24 +35,6 @@ class DesktopWindow with WindowListener, TrayListener {
     DesktopMode.enterMiniWindow = _enterMini;
     DesktopMode.restoreWindow = _restore;
     windowManager.addListener(this);
-    trayManager.addListener(this);
-    try {
-      await trayManager.setIcon('assets/tray.png');
-      await trayManager.setContextMenu(
-        Menu(
-          items: [
-            MenuItem(key: 'restore', label: '显示零拍'),
-            MenuItem(key: 'toggle', label: '播放／暂停'),
-            MenuItem(key: 'next', label: '下一首'),
-            MenuItem.separator(),
-            MenuItem(key: 'quit', label: '退出'),
-          ],
-        ),
-      );
-      _tray = true;
-    } catch (_) {
-      _tray = false;
-    }
     _installed = true;
   }
 
@@ -158,6 +138,12 @@ class DesktopWindow with WindowListener, TrayListener {
     await windowManager.focus();
   }
 
+  /// 响应 `zero daemon` 广播的 `ui.activate` 事件，显示并聚焦窗口。
+  Future<void> activate() async {
+    if (!_installed) return;
+    await show();
+  }
+
   static Future<void> closeWindow() => instance._close();
   Future<void> _close() async {
     try {
@@ -166,25 +152,14 @@ class DesktopWindow with WindowListener, TrayListener {
       /* Closing works while disconnected. */
     }
     switch (closeAction) {
-      case 'quit':
-        await quit?.call();
+      case 'hide':
+      case 'background':
+        await windowManager.hide();
       case 'mini':
         await DesktopMode.enterMini();
+      case 'quit':
       default:
-        var available = _tray;
-        if (Platform.isLinux && available) {
-          try {
-            available =
-                await _channel.invokeMethod<bool>('trayAvailable') ?? false;
-          } catch (_) {
-            available = false;
-          }
-        }
-        if (available) {
-          await windowManager.hide();
-        } else {
-          await windowManager.minimize();
-        }
+        await quit?.call();
     }
   }
 
@@ -229,29 +204,6 @@ class DesktopWindow with WindowListener, TrayListener {
   void onWindowMaximize() => _scheduleSave();
   @override
   void onWindowUnmaximize() => _scheduleSave();
-  @override
-  void onTrayIconMouseDown() {
-    unawaited(show());
-  }
-
-  @override
-  void onTrayIconRightMouseDown() {
-    unawaited(trayManager.popUpContextMenu());
-  }
-
-  @override
-  void onTrayMenuItemClick(MenuItem menuItem) {
-    switch (menuItem.key) {
-      case 'restore':
-        unawaited(show());
-      case 'toggle':
-        unawaited(toggle?.call());
-      case 'next':
-        unawaited(next?.call());
-      case 'quit':
-        unawaited(quit?.call());
-    }
-  }
 
   Future<void> dispose() async {
     _debounce?.cancel();
@@ -261,14 +213,7 @@ class DesktopWindow with WindowListener, TrayListener {
       // A disconnected core cannot persist bounds; cleanup must still run.
     }
     windowManager.removeListener(this);
-    trayManager.removeListener(this);
     _installed = false;
     save = null;
-    toggle = null;
-    next = null;
-    if (_tray) {
-      _tray = false;
-      await trayManager.destroy();
-    }
   }
 }

@@ -46,6 +46,12 @@ class FakeCoreApi implements CoreApi {
   final _states = StreamController<PlayerView>.broadcast();
   final _positions = StreamController<PlaybackClock>.broadcast();
   final _notices = StreamController<String>.broadcast();
+  final _uiActivations = StreamController<void>.broadcast();
+  final _coreDisconnections =
+      StreamController<CoreDisconnectEvent>.broadcast();
+
+  int reconnectCoreCalls = 0;
+  Object? reconnectCoreError;
 
   void emit(PlayerView next) {
     view = next;
@@ -57,6 +63,8 @@ class FakeCoreApi implements CoreApi {
     await _states.close();
     await _positions.close();
     await _notices.close();
+    await _uiActivations.close();
+    await _coreDisconnections.close();
   }
 
   @override
@@ -75,6 +83,36 @@ class FakeCoreApi implements CoreApi {
 
   @override
   Stream<String> get notices => _notices.stream;
+
+  @override
+  Stream<void> get uiActivations => _uiActivations.stream;
+
+  @override
+  Stream<CoreDisconnectEvent> get coreDisconnections =>
+      _coreDisconnections.stream;
+
+  void emitCoreDisconnect({required bool graceful, String reason = ''}) {
+    connected = false;
+    if (!_connections.isClosed) _connections.add(false);
+    if (!_coreDisconnections.isClosed) {
+      _coreDisconnections.add(
+        CoreDisconnectEvent(graceful: graceful, reason: reason),
+      );
+    }
+  }
+
+  @override
+  Future<void> reconnectCore() async {
+    reconnectCoreCalls += 1;
+    final error = reconnectCoreError;
+    if (error != null) throw error;
+    connected = true;
+    if (!_connections.isClosed) _connections.add(true);
+  }
+
+  void emitUiActivate() {
+    if (!_uiActivations.isClosed) _uiActivations.add(null);
+  }
 
   void notify(String text) {
     if (!_notices.isClosed) _notices.add(text);

@@ -45,3 +45,8 @@ final quitActionProvider = Provider<Future<void> Function()>((ref) {
 });
 
 final reconnectActionProvider = Provider<VoidCallback>((ref) => () {});
+
+/// 当前触发界面冻结的核心断开事件；为 null 表示未处于核心断开冻结状态。
+final coreDisconnectEventProvider = Provider<CoreDisconnectEvent?>(
+  (ref) => null,
+);

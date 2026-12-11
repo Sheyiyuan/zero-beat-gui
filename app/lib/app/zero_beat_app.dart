@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:zero_beat_rpc/zero_beat_rpc.dart';
 import '../core/startup_appearance.dart';
 import '../features/session.dart';
 import 'developer_log_collectors.dart';
@@ -117,20 +120,135 @@ class _LibraryRefreshOnResumeState
   Widget build(BuildContext context) => widget.child;
 }
 
-class _ConnectionGate extends ConsumerWidget {
+class _ConnectionGate extends ConsumerStatefulWidget {
   const _ConnectionGate({required this.child});
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ConnectionGate> createState() => _ConnectionGateState();
+}
+
+class _ConnectionGateState extends ConsumerState<_ConnectionGate> {
+  bool _reconnecting = false;
+  String? _reconnectError;
+
+  Future<void> _handleReconnectCore() async {
+    if (_reconnecting) return;
+    setState(() {
+      _reconnecting = true;
+      _reconnectError = null;
+    });
+    try {
+      await ref.read(coreApiProvider).reconnectCore();
+      if (!mounted) return;
+      setState(() {
+        _reconnecting = false;
+        _reconnectError = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _reconnecting = false;
+        _reconnectError = error.toString();
+      });
+    }
+  }
+
+  Widget _buildCoreDisconnectOverlay(
+    BuildContext context,
+    CoreDisconnectEvent event,
+  ) {
+    final theme = Theme.of(context);
+    final title = event.graceful ? '零拍核心已退出' : '与零拍核心的连接已断开';
+    final trimmedReason = event.reason.trim();
+    final reasonText = trimmedReason.isNotEmpty
+        ? '原因：$trimmedReason'
+        : (event.graceful
+            ? '零拍核心服务已主动停止运行。'
+            : '零拍核心服务意外断开，当前界面已冻结。');
+    return Positioned.fill(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const ModalBarrier(dismissible: false, color: Colors.black54),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: AlertDialog(
+                title: Text(title),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(reasonText),
+                    if (_reconnectError != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        '重连失败：$_reconnectError',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      unawaited(ref.read(quitActionProvider)());
+                    },
+                    child: const Text('关闭窗口'),
+                  ),
+                  FilledButton(
+                    onPressed: _reconnecting ? null : _handleReconnectCore,
+                    child: _reconnecting
+                        ? const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                              SizedBox(width: 8),
+                              Text('正在重连…'),
+                            ],
+                          )
+                        : const Text('重启核心并重连'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final connected = ref.watch(connectionProvider);
+    final disconnectEvent = ref.watch(coreDisconnectEventProvider);
+    ref.listen<CoreDisconnectEvent?>(coreDisconnectEventProvider, (prev, next) {
+      if (next == null && (_reconnecting || _reconnectError != null)) {
+        setState(() {
+          _reconnecting = false;
+          _reconnectError = null;
+        });
+      }
+    });
+    final frozen = !connected || disconnectEvent != null;
     return Stack(
       children: [
         ExcludeFocus(
-          excluding: !connected,
-          child: AbsorbPointer(absorbing: !connected, child: child),
+          excluding: frozen,
+          child: AbsorbPointer(absorbing: frozen, child: widget.child),
         ),
-        if (!connected)
+        if (disconnectEvent != null)
+          _buildCoreDisconnectOverlay(context, disconnectEvent)
+        else if (!connected)
           Positioned.fill(
             child: ColoredBox(
               color: Colors.black54,

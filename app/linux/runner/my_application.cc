@@ -19,32 +19,6 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
-// Query the actual tray host, since creating an indicator also succeeds on
-// desktops without one. Never hide the only route back to the application.
-static void desktop_method_call(FlMethodChannel*, FlMethodCall* call, gpointer) {
-  if (strcmp(fl_method_call_get_name(call), "trayAvailable") != 0) {
-    fl_method_call_respond_not_implemented(call, nullptr);
-    return;
-  }
-  g_autoptr(GError) error = nullptr;
-  g_autoptr(GDBusConnection) bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
-  bool available = false;
-  if (bus != nullptr) {
-    g_autoptr(GVariant) reply = g_dbus_connection_call_sync(
-      bus, "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
-      "org.freedesktop.DBus.Properties", "Get",
-      g_variant_new("(ss)", "org.kde.StatusNotifierWatcher", "IsStatusNotifierHostRegistered"),
-      G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr);
-    if (reply != nullptr) {
-      g_autoptr(GVariant) value = nullptr;
-      g_variant_get(reply, "(v)", &value);
-      available = g_variant_is_of_type(value, G_VARIANT_TYPE_BOOLEAN) && g_variant_get_boolean(value);
-    }
-  }
-  g_autoptr(FlValue) value = fl_value_new_bool(available);
-  fl_method_call_respond_success(call, value, nullptr);
-}
-
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -78,10 +52,6 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
-  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
-  g_autoptr(FlMethodChannel) channel = fl_method_channel_new(
-    fl_engine_get_binary_messenger(fl_view_get_engine(view)), "zero_beat/desktop", FL_METHOD_CODEC(codec));
-  fl_method_channel_set_method_call_handler(channel, desktop_method_call, nullptr, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

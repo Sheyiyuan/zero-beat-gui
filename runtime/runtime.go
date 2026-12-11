@@ -97,12 +97,19 @@ func Start(configJSON string) string {
 	}
 	engine := rpc.NewRemoteEngine()
 	closers = append(closers, engine.Shutdown)
+	// v1 Linux 桌面端已由后台 `zero daemon` 独占实例锁与音频引擎，内嵌 runtime
+	// 未显式要求加锁时默认不争抢独占锁，避免与 `zero daemon` 互斥。
+	lock := cfg.Lock
+	if lock == nil && cfg.Platform == "linux" {
+		noLock := false
+		lock = &noLock
+	}
 	// Empty DataDir on desktop is intentional: session uses config.DataDir.
 	// Android always passes the sandbox path and does not consult UserConfigDir here.
 	sess, err := session.Open(context.Background(), session.OpenOptions{
 		DataDir:  cfg.DataDir,
 		Platform: cfg.Platform,
-		Lock:     cfg.Lock,
+		Lock:     lock,
 		Engine:   engine,
 	})
 	if err != nil {

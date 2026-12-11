@@ -52,3 +52,16 @@ func TestStartJSONShape(t *testing.T) {
 		t.Fatalf("second start: %s", again)
 	}
 }
+
+func TestLinuxDefaultsToNoExclusiveLock(t *testing.T) {
+	dir := t.TempDir()
+	raw := Start(`{"data_dir":"` + dir + `","platform":"linux"}`)
+	t.Cleanup(Stop)
+	var body map[string]any
+	if err := json.Unmarshal([]byte(raw), &body); err != nil {
+		t.Fatal(raw, err)
+	}
+	if body["ok"] != true {
+		t.Fatalf("linux default start failed: %s", raw)
+	}
+}
