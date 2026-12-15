@@ -117,6 +117,29 @@ jobs:
           actual="$(sha256sum "zero-beat-gui/build/sources/ffmpeg-${FFMPEG_VERSION}.tar.xz" | cut -d ' ' -f1)"
           [[ "$actual" == "$expected" ]] || { echo "FFmpeg checksum mismatch" >&2; exit 1; }
 
+      - name: Decode Android release keystore (if configured)
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEYSTORE_B64" && -n "$STORE_PASS" && -n "$KEY_ALIAS" && -n "$KEY_PASS" ]]; then
+            ks_path="$RUNNER_TEMP/zero-beat-release.jks"
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$ks_path"
+            chmod 600 "$ks_path"
+            echo "ANDROID_KEYSTORE_PATH=$ks_path" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
+            echo "fixed=true" >> "$GITHUB_OUTPUT"
+            echo "Using fixed release keystore from repository secrets."
+          else
+            echo "fixed=false" >> "$GITHUB_OUTPUT"
+            echo "No release keystore secrets configured; falling back to runner debug keystore."
+          fi
+
       - name: Build and verify release & debug arm64 APKs
         env:
           ZERO_APK_MODES: "release debug"
@@ -137,7 +160,9 @@ jobs:
             "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/$(basename "$apk").certs"
           done
           grep -h '^Signer #1 certificate SHA-256 digest:' "$RUNNER_TEMP"/*.apk.certs | sort -u > "$RUNNER_TEMP/signer-digests"
-          test "$(wc -l < "$RUNNER_TEMP/signer-digests")" -eq 1
+          if [[ "${{ steps.signing.outputs.fixed }}" != "true" ]]; then
+            test "$(wc -l < "$RUNNER_TEMP/signer-digests")" -eq 1
+          fi
 
       - name: Publish GitHub Release
         env:
