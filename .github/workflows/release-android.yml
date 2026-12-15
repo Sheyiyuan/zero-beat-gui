@@ -127,8 +127,16 @@ jobs:
         run: |
           if [[ -n "$KEYSTORE_B64" && -n "$STORE_PASS" && -n "$KEY_ALIAS" && -n "$KEY_PASS" ]]; then
             ks_path="$RUNNER_TEMP/zero-beat-release.jks"
-            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$ks_path"
+            cleaned_b64="$(printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]')"
+            if ! printf '%s' "$cleaned_b64" | base64 --decode > "$ks_path"; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 is not valid base64 (cleaned length=${#cleaned_b64}). Generate it with: base64 -w 0 <keystore.jks>" >&2
+              exit 1
+            fi
             chmod 600 "$ks_path"
+            if ! keytool -list -keystore "$ks_path" -storepass "$STORE_PASS" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+              echo "::error::Decoded keystore failed keytool verification. Check ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS." >&2
+              exit 1
+            fi
             echo "ANDROID_KEYSTORE_PATH=$ks_path" >> "$GITHUB_ENV"
             echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
